@@ -4,6 +4,9 @@
 <h1>Создать игрока</h1>
 {% if error == "empty_name" %}<p class="error">Имя игрока не может быть пустым.</p>{% endif %}
 {% if error == "username_taken" %}<p class="error">Такой Telegram-логин уже есть в клубе.</p>{% endif %}
+{% if not teams %}
+<p class="muted">{% if user.role == "club_admin" %}Сначала создайте команду.{% else %}Администратор ещё не привязал вас к команде.{% endif %}</p>
+{% else %}
 <section class="card">
   <h2>Один игрок</h2>
   <form method="post" action="/athletes">
@@ -37,4 +40,5 @@
     <p><button type="submit">Добавить список</button></p>
   </form>
 </section>
+{% endif %}
 {% endblock %}

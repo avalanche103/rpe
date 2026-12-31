@@ -6,7 +6,7 @@
     <img class="login-crest" src="/static/arsenal-dzerzhinsk-dark.png" alt="PFC Arsenal Dzerzhinsk">
     <p class="login-kicker">PFC Arsenal Dzerzhinsk</p>
     <h1>Регистрация тренера</h1>
-    <p class="muted">Укажите ФИО. Доступ откроет администратор.</p>
+    <p class="muted">Укажите ФИО. Доступ и роль подтвердит клуб.</p>
     {% if error == "empty" %}<p class="error">Заполните ФИО, email и пароль.</p>{% endif %}
     {% if error == "email_taken" %}<p class="error">Такой email уже есть.</p>{% endif %}
     <form method="post" action="/register">

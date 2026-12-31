@@ -2,9 +2,13 @@
 {% block content %}
 <h1>Занятия</h1>
 {% if deleted %}<p class="ok-msg">Тренировка удалена.</p>{% endif %}
+{% if can_create %}
 <div class="actions home-actions">
   <a class="btn" href="/sessions/new">Создать тренировку</a>
 </div>
+{% elif can_write %}
+<p class="muted">{% if can_manage_staff %}Сначала создайте команду.{% else %}Администратор ещё не привязал вас к команде.{% endif %}</p>
+{% endif %}
 <section class="card">
   <div class="table-scroll desktop-only">
     <table>
@@ -17,9 +21,11 @@
         <td>{{ status_labels.get(session.status, session.status) }}</td>
         <td>{{ session.participants | selectattr("status", "equalto", "submitted") | list | length }}/{{ session.participants|length }}</td>
         <td>
+          {% if can_write %}
           <form method="post" action="/sessions/{{ session.id }}/delete" onsubmit="return confirm('Удалить тренировку?');">
             <button class="secondary" type="submit">Удалить</button>
           </form>
+          {% endif %}
         </td>
       </tr>
       {% else %}
@@ -33,9 +39,11 @@
       <a href="/sessions/{{ session.id }}"><strong>{{ session.title }}</strong></a>
       <div class="muted">{{ session.team.name }} · {{ session.starts_at.strftime("%d.%m.%Y %H:%M") }}</div>
       <div>{{ status_labels.get(session.status, session.status) }} · RPE {{ session.participants | selectattr("status", "equalto", "submitted") | list | length }}/{{ session.participants|length }}</div>
+      {% if can_write %}
       <form method="post" action="/sessions/{{ session.id }}/delete" onsubmit="return confirm('Удалить тренировку?');">
         <button class="secondary" type="submit">Удалить</button>
       </form>
+      {% endif %}
     </article>
     {% else %}
     <p class="muted">Занятий пока нет.</p>

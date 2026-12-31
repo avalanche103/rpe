@@ -19,9 +19,11 @@
 </div>
 <div class="home-toolbar">
   <div class="actions home-actions">
+    {% if can_create %}
     <a class="btn" href="/athletes/new">Создать игрока</a>
     <a class="btn" href="/sessions/new{% if selected_team %}?team_id={{ selected_team.id }}{% endif %}">Создать тренировку</a>
-    {% if user.role == "club_admin" %}
+    {% endif %}
+    {% if can_manage_staff %}
     <a class="btn" href="/coaches/new">Создать тренера</a>
     <a class="btn" href="/teams/new">Создать команду</a>
     {% endif %}
@@ -38,6 +40,9 @@
   </form>
   {% endif %}
 </div>
+{% if can_write and not can_create %}
+<p class="muted">{% if can_manage_staff %}Сначала создайте команду.{% else %}Администратор ещё не привязал вас к команде.{% endif %}</p>
+{% endif %}
 <div class="home-tabs">
   <input type="radio" name="home-tab" id="tab-players" {% if home_tab != "calendar" %}checked{% endif %}>
   <input type="radio" name="home-tab" id="tab-calendar" {% if home_tab == "calendar" %}checked{% endif %}>
@@ -174,7 +179,7 @@
             <div class="cal-day-head">
               <span>{{ day.weekday }}</span>
               <strong>{{ day.day_num }} <span class="cal-month">{{ day.month }}</span></strong>
-              {% if selected_team %}
+              {% if selected_team and can_write %}
               <a class="cal-add" href="/sessions/new?date={{ day.date_iso }}&team_id={{ selected_team.id }}" title="Создать тренировку" aria-label="Создать тренировку на {{ day.day_num }} {{ day.month }}">+</a>
               {% endif %}
             </div>
@@ -196,7 +201,7 @@
         <div class="cal-agenda-day{% if day.is_today %} is-today{% endif %}{% if day.is_weekend %} is-weekend{% endif %}">
           <div class="cal-agenda-head">
             <strong>{{ day.weekday }} {{ day.day_num }} {{ day.month }}</strong>
-            {% if selected_team %}
+            {% if selected_team and can_write %}
             <a class="cal-add" href="/sessions/new?date={{ day.date_iso }}&team_id={{ selected_team.id }}" title="Создать тренировку" aria-label="Создать тренировку на {{ day.day_num }} {{ day.month }}">+</a>
             {% endif %}
           </div>

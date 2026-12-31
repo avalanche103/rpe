@@ -382,6 +382,9 @@ label { display: block; margin: 10px 0 4px; color: var(--accent-2); text-transfo
 .checks label { text-transform: none; letter-spacing: 0; color: var(--ink); font-size: 15px; }
 .team-surveys { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .team-surveys .inline-check { margin: 0; }
+.team-coaches { display: grid; gap: 8px; }
+.team-coaches .checks { grid-template-columns: 1fr; }
+.team-coaches .compact { justify-self: start; }
 .teams-table td { vertical-align: middle; }
 .teams-table th:last-child,
 .teams-table td:last-child { width: 1%; white-space: nowrap; text-align: right; }
@@ -658,7 +661,8 @@ h3 { margin: 0 0 8px; font-size: 16px; }
 }
 .mobile-card:last-child { border-bottom: 0; }
 .mobile-card form { margin-top: 8px; }
-.mobile-card .team-surveys { margin-top: 8px; }
+.mobile-card .team-surveys,
+.mobile-card .team-coaches { margin-top: 8px; }
 .mobile-card textarea { min-height: 72px; }
 @media (max-width: 900px), (hover: none) {
   .cal-add {

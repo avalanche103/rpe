@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import AthleteProfile, SessionParticipant, TrainingSession, User
-from app.services.access import can_access_team, coach_team_ids
+from app.services.access import can_access_team, can_write_sport, coach_team_ids
 from app.services.load import participant_minutes, session_load
 
 router = APIRouter(prefix="/api/sessions", tags=["sessions"])
@@ -44,6 +44,8 @@ def list_sessions(user: User = Depends(get_current_user), db: Session = Depends(
 
 @router.post("")
 def create_session(payload: SessionIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not can_write_sport(user):
+        raise HTTPException(status_code=403, detail="Недостаточно прав")
     if not can_access_team(db, user, payload.team_id):
         raise HTTPException(status_code=403, detail="Нет доступа к команде")
     starts = payload.starts_at.replace(tzinfo=None)
@@ -79,7 +81,7 @@ def get_session(session_id: int, user: User = Depends(get_current_user), db: Ses
 def set_roster(
     session_id: int, athlete_ids: list[int], user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
-    session = _get_owned_session(db, user, session_id)
+    session = _get_owned_session(db, user, session_id, write=True)
     _set_roster(db, user.club_id, session, athlete_ids)
     db.commit()
     db.refresh(session)
@@ -93,7 +95,7 @@ def patch_session_duration(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    session = _get_owned_session(db, user, session_id)
+    session = _get_owned_session(db, user, session_id, write=True)
     session.actual_duration_min = payload.actual_duration_min
     db.commit()
     db.refresh(session)
@@ -102,7 +104,7 @@ def patch_session_duration(
 
 @router.post("/{session_id}/request-rpe")
 def request_rpe_now(session_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    session = _get_owned_session(db, user, session_id)
+    session = _get_owned_session(db, user, session_id, write=True)
     from app.services.jobs import request_session_rpe, session_has_started
 
     if not session_has_started(db, session):
@@ -117,7 +119,7 @@ def request_rpe_now(session_id: int, user: User = Depends(get_current_user), db:
 
 @router.delete("/{session_id}")
 def delete_session(session_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    session = _get_owned_session(db, user, session_id)
+    session = _get_owned_session(db, user, session_id, write=True)
     from app.services.sessions import delete_training_session
 
     delete_training_session(db, session)
@@ -127,7 +129,7 @@ def delete_session(session_id: int, user: User = Depends(get_current_user), db: 
 
 @router.post("/{session_id}/finish")
 def finish_session(session_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    session = _get_owned_session(db, user, session_id)
+    session = _get_owned_session(db, user, session_id, write=True)
     session.status = "finished"
     db.commit()
     from app.services.jobs import enqueue_due_jobs
@@ -145,7 +147,7 @@ def patch_participant(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    session = _get_owned_session(db, user, session_id)
+    session = _get_owned_session(db, user, session_id, write=True)
     participant = next((p for p in session.participants if p.athlete_id == athlete_id), None)
     if participant is None:
         raise HTTPException(status_code=404, detail="Игрок не в составе")
@@ -154,10 +156,12 @@ def patch_participant(
     return {"ok": True, "load": session_load(participant, session)}
 
 
-def _get_owned_session(db: Session, user: User, session_id: int) -> TrainingSession:
+def _get_owned_session(db: Session, user: User, session_id: int, write: bool = False) -> TrainingSession:
     session = db.get(TrainingSession, session_id)
     if session is None or session.club_id != user.club_id or not can_access_team(db, user, session.team_id):
         raise HTTPException(status_code=404, detail="Занятие не найдено")
+    if write and not can_write_sport(user):
+        raise HTTPException(status_code=403, detail="Недостаточно прав")
     return session
 
 

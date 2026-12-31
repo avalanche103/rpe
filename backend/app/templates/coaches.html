@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Тренеры</h1>
+{% if saved == "deleted" %}<p class="ok-msg">Сотрудник удалён. Команды и тренировки сохранены.</p>{% endif %}
 <div class="actions home-actions">
   <a class="btn" href="/coaches/new">Создать тренера</a>
 </div>
@@ -11,9 +12,9 @@
       {% for row in rows %}
       <tr>
         <td><a href="/coaches/{{ row.coach.id }}">{{ row.coach.full_name }}</a></td>
-        <td>{% if row.coach.role == "club_admin" %}админ{% else %}тренер{% endif %}</td>
+        <td>{{ role_labels.get(row.coach.role, row.coach.role) }}</td>
         <td>
-          {% if row.coach.role == "club_admin" %}все команды
+          {% if row.coach.role in ["club_admin", "director"] %}все команды
           {% else %}{{ row.teams | join(", ") or "—" }}
           {% endif %}
         </td>
@@ -34,7 +35,7 @@
     {% for row in rows %}
     <article class="mobile-card">
       <a href="/coaches/{{ row.coach.id }}"><strong>{{ row.coach.full_name }}</strong></a>
-      <div class="muted">{% if row.coach.role == "club_admin" %}админ · все команды{% else %}тренер · {{ row.teams | join(", ") or "—" }}{% endif %}</div>
+      <div class="muted">{{ role_labels.get(row.coach.role, row.coach.role) }} · {% if row.coach.role in ["club_admin", "director"] %}все команды{% else %}{{ row.teams | join(", ") or "—" }}{% endif %}</div>
       {% if not row.coach.is_active %}
       <span class="badge watch">ожидает</span>
       {% else %}

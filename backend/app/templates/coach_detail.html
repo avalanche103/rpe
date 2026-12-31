@@ -5,7 +5,7 @@
   <div>
     <h1>{{ coach.full_name }}</h1>
     <p class="muted">
-      {% if coach.role == "club_admin" %}админ{% else %}тренер{% endif %}
+      {{ role_labels.get(coach.role, coach.role) }}
       · {{ coach.email }}
       {% if not coach.is_active %} · ожидает подтверждения{% endif %}
     </p>
@@ -18,16 +18,26 @@
     {% endif %}
   </div>
 </div>
-{% if saved == "approved" %}<p class="ok-msg">Доступ подтверждён, команды привязаны.</p>{% endif %}
+{% if saved == "approved" %}<p class="ok-msg">Доступ подтверждён.</p>{% endif %}
 {% if saved == "teams" %}<p class="ok-msg">Команды сохранены.</p>{% endif %}
+{% if saved == "role" %}<p class="ok-msg">Роль сохранена.</p>{% endif %}
 {% if saved == "password" %}<p class="ok-msg">Пароль обновлён.</p>{% endif %}
 {% if error == "password" %}<p class="error">Введите новый пароль.</p>{% endif %}
+{% if error == "role" %}<p class="error">Эту роль назначить нельзя.</p>{% endif %}
+{% if error == "last_admin" %}<p class="error">Нельзя снять роль с последнего админа.</p>{% endif %}
+{% if error == "delete" %}<p class="error">Этого сотрудника удалить нельзя.</p>{% endif %}
 
-{% if coach.role != "club_admin" %}
+{% if not coach.is_active %}
 <section class="card">
-  <h2>Команды</h2>
-  {% if not coach.is_active %}
+  <h2>Подтверждение доступа</h2>
   <form method="post" action="/coaches/{{ coach.id }}/approve">
+    <label>Роль</label>
+    <select name="role">
+      {% for role in assignable_roles %}
+      <option value="{{ role }}" {% if role == coach.role %}selected{% endif %}>{{ role_labels.get(role, role) }}</option>
+      {% endfor %}
+    </select>
+    <label>Команды</label>
     <div class="checks">
       {% for team in teams %}
       <label><input type="checkbox" name="team_ids" value="{{ team.id }}"> {{ team.name }}</label>
@@ -35,9 +45,28 @@
       <p class="muted">Сначала создайте команду.</p>
       {% endfor %}
     </div>
+    <p class="muted">Команды нужны, если роль — тренер.</p>
     <p><button type="submit">Подтвердить доступ</button></p>
   </form>
-  {% else %}
+</section>
+{% else %}
+{% if can_edit_role %}
+<section class="card">
+  <h2>Роль</h2>
+  <form method="post" action="/coaches/{{ coach.id }}/role" class="inline-form">
+    <select name="role">
+      {% for role in assignable_roles %}
+      <option value="{{ role }}" {% if role == coach.role %}selected{% endif %}>{{ role_labels.get(role, role) }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">Сохранить роль</button>
+  </form>
+</section>
+{% endif %}
+
+{% if coach.role == "coach" %}
+<section class="card">
+  <h2>Команды</h2>
   <form method="post" action="/coaches/{{ coach.id }}/teams">
     <div class="checks">
       {% for team in teams %}
@@ -48,7 +77,6 @@
     </div>
     <p><button type="submit">Сохранить команды</button></p>
   </form>
-  {% endif %}
 </section>
 {% else %}
 <section class="card">
@@ -56,7 +84,9 @@
   <p>все команды</p>
 </section>
 {% endif %}
+{% endif %}
 
+{% if is_admin %}
 <section class="card">
   <h2>Пароль</h2>
   <form method="post" action="/coaches/{{ coach.id }}/password" class="inline-form">
@@ -64,4 +94,11 @@
     <button type="submit">Сменить пароль</button>
   </form>
 </section>
+{% endif %}
+
+{% if can_delete_staff %}
+<form method="post" action="/coaches/{{ coach.id }}/delete" class="session-delete" onsubmit="return confirm('Удалить сотрудника? Команды и тренировки останутся.');">
+  <button class="secondary" type="submit">Удалить сотрудника</button>
+</form>
+{% endif %}
 {% endblock %}

@@ -23,7 +23,7 @@
       <a href="/athletes">Игроки</a>
       <a href="/sessions">Занятия</a>
       <a href="/questionnaires">Анкеты</a>
-      {% if user.role == "club_admin" %}
+      {% if can_manage_staff %}
       <a href="/teams">Команды</a>
       <a href="/coaches">Тренеры</a>
       {% endif %}

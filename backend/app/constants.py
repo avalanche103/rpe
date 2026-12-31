@@ -43,7 +43,13 @@ PAIN_CHOICE_LABELS = {
 CORE_MORNING_KEYS = {"sleep", "fatigue", "pain", "pain_note"}
 
 ROLE_ADMIN = "club_admin"
+ROLE_DIRECTOR = "director"
 ROLE_COACH = "coach"
+ROLE_LABELS = {
+    ROLE_ADMIN: "админ",
+    ROLE_DIRECTOR: "директор",
+    ROLE_COACH: "тренер",
+}
 
 SESSION_TYPES = {
     "training": "Тренировка",

@@ -7,7 +7,15 @@ REPO_URL="${REPO_URL:-}"
 BRANCH="${BRANCH:-main}"
 
 apt-get update
-apt-get install -y ca-certificates curl git docker.io docker-compose-plugin certbot
+apt-get install -y ca-certificates curl git gnupg python3-venv sqlite3
+python3 -m venv /opt/certbot
+/opt/certbot/bin/pip install --upgrade pip certbot
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian bookworm stable" > /etc/apt/sources.list.d/docker.list
+apt-get update
+apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
 
 mkdir -p "$DATA_DIR" /var/www/letsencrypt
 chmod 755 "$DATA_DIR"
@@ -26,25 +34,37 @@ docker compose up -d --build
 PUBLIC_IP="$(curl -fsS http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip -H 'Metadata-Flavor: Google')"
 
 # Temporary HTTP proxy target is already up. Issue a short-lived IP certificate.
-certbot certonly --non-interactive --agree-tos --register-unsafely-without-email \
+/opt/certbot/bin/certbot certonly --non-interactive --agree-tos --register-unsafely-without-email \
   --preferred-profile shortlived \
   --webroot --webroot-path /var/www/letsencrypt \
   --ip-address "$PUBLIC_IP" || true
 
 if [[ -f "/etc/letsencrypt/live/${PUBLIC_IP}/fullchain.pem" ]]; then
-  cat >/etc/caddy/Caddyfile.ip <<EOF
-:${PUBLIC_IP}:443 {
-  tls /etc/letsencrypt/live/${PUBLIC_IP}/fullchain.pem /etc/letsencrypt/live/${PUBLIC_IP}/privkey.pem
-  reverse_proxy 127.0.0.1:8000
+  cat >"$APP_DIR/deploy/Caddyfile" <<EOF
+{
+  auto_https off
 }
+
 :80 {
-  reverse_proxy 127.0.0.1:8000
+  handle /.well-known/acme-challenge/* {
+    root * /var/www/letsencrypt
+    file_server
+  }
+  handle {
+    redir https://{host}{uri} permanent
+  }
+}
+
+:443 {
+  tls /etc/letsencrypt/live/${PUBLIC_IP}/fullchain.pem /etc/letsencrypt/live/${PUBLIC_IP}/privkey.pem
+  reverse_proxy app:8000
 }
 EOF
+  docker compose up -d
 fi
 
 cat >/etc/cron.d/rpe-cert-renew <<'EOF'
-0 3,15 * * * root certbot renew --quiet --deploy-hook "systemctl reload caddy || true"
+0 3,15 * * * root /opt/certbot/bin/certbot renew --quiet --deploy-hook "cd /opt/rpe && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile"
 EOF
 
 cat >/etc/cron.d/rpe-backup <<'EOF'

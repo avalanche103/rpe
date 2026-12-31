@@ -2,6 +2,9 @@
 {% block content %}
 <p class="muted"><a href="/sessions">← К занятиям</a> · <a href="/">Сводка</a></p>
 <h1>Создать тренировку</h1>
+{% if not teams %}
+<p class="muted">{% if user.role == "club_admin" %}Сначала создайте команду.{% else %}Администратор ещё не привязал вас к команде.{% endif %}</p>
+{% else %}
 <section class="card">
   <form method="post" action="/sessions">
     <div class="grid">
@@ -37,6 +40,7 @@
     <p><button type="submit">Создать тренировку</button></p>
   </form>
 </section>
+{% endif %}
 <script>
   (function () {
     const teamSelect = document.getElementById("session-team");

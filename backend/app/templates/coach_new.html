@@ -12,6 +12,14 @@
     <input name="email" type="email" required>
     <label>Пароль</label>
     <input name="password" type="password" required>
+    {% if assignable_roles | length > 1 %}
+    <label>Роль</label>
+    <select name="role">
+      {% for role in assignable_roles %}
+      <option value="{{ role }}">{{ role_labels.get(role, role) }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
     <label>Команды</label>
     <div class="checks">
       {% for team in teams %}

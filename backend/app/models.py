@@ -48,7 +48,9 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     club: Mapped[Club] = relationship(back_populates="users")
-    team_links: Mapped[list["CoachTeam"]] = relationship(back_populates="user")
+    team_links: Mapped[list["CoachTeam"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
 
 class Team(Base):

@@ -1,9 +1,13 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Игроки клуба</h1>
+{% if can_create %}
 <div class="actions home-actions">
   <a class="btn" href="/athletes/new">Создать игрока</a>
 </div>
+{% elif can_write %}
+<p class="muted">{% if can_manage_staff %}Сначала создайте команду.{% else %}Администратор ещё не привязал вас к команде.{% endif %}</p>
+{% endif %}
 {% if request.query_params.get("created") %}
 <p class="ok-msg">Добавлено игроков: {{ request.query_params.get("created") }}</p>
 {% endif %}
@@ -25,7 +29,7 @@
         <td>{{ athlete.telegram_username or "нет логина" }}</td>
         <td>{{ bind_labels.get(athlete.bind_status, athlete.bind_status) }}</td>
         <td>
-          {% if athlete.bind_status != "bound" %}
+          {% if can_write and athlete.bind_status != "bound" %}
           <form method="post" action="/athletes/{{ athlete.id }}/invite">
             <button class="secondary compact" type="submit">Приглашение</button>
           </form>
@@ -43,7 +47,7 @@
       <a href="/athletes/{{ athlete.id }}"><strong>{{ athlete.full_name }}</strong></a>
       <div class="muted">{{ athlete.home_team.name }} · {{ athlete.telegram_username or "нет логина" }}</div>
       <div>{{ bind_labels.get(athlete.bind_status, athlete.bind_status) }}</div>
-      {% if athlete.bind_status != "bound" %}
+      {% if can_write and athlete.bind_status != "bound" %}
       <form method="post" action="/athletes/{{ athlete.id }}/invite">
         <button class="secondary compact" type="submit">Приглашение</button>
       </form>

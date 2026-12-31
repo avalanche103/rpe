@@ -23,7 +23,7 @@ bash deploy/gcp/create-vm.sh
 5. Выпустите сертификат на IP:
 
 ```bash
-sudo certbot certonly --preferred-profile shortlived --webroot \
+sudo /opt/certbot/bin/certbot certonly --preferred-profile shortlived --webroot \
   --webroot-path /var/www/letsencrypt --ip-address ВАШ_IP
 ```
 

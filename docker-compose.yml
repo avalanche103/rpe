@@ -6,7 +6,7 @@ services:
     env_file:
       - .env
     volumes:
-      - rpe-data:/var/lib/rpe
+      - /var/lib/rpe:/var/lib/rpe
     restart: unless-stopped
 
   caddy:
@@ -16,6 +16,8 @@ services:
       - "443:443"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/letsencrypt:/var/www/letsencrypt
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
@@ -23,6 +25,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  rpe-data:
   caddy-data:
   caddy-config:

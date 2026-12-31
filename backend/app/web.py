@@ -7,16 +7,22 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.constants import BIND_LABELS, FOSTER_LABELS, PAIN_CHOICE_LABELS, ROLE_ADMIN, SESSION_TYPES
+from app.constants import BIND_LABELS, FOSTER_LABELS, PAIN_CHOICE_LABELS, ROLE_ADMIN, ROLE_COACH, ROLE_LABELS, SESSION_TYPES
 from app.db import get_db
 from app.models import AthleteProfile, Club, CoachTeam, Question, Questionnaire, Team, TrainingSession, User
 from app.security import create_access_token, hash_password, verify_password
 from app.services.access import (
     accessible_teams,
+    assignable_roles,
     can_access_team,
     can_edit_questionnaire,
+    can_manage_club,
+    can_manage_staff,
     can_view_athlete,
+    can_write_sport,
+    club_coaches,
     coach_team_ids,
+    resolve_staff_role,
     visible_athletes,
 )
 from app.services.dashboard import athlete_card_data, coach_dashboard_rows, group_rows_by_team, team_schedule_calendar
@@ -46,7 +52,17 @@ def current_user_optional(request: Request, db: Session) -> User | None:
 
 
 def render(request: Request, name: str, user: User | None = None, **context):
-    context.update({"request": request, "user": user, "app_name": get_settings().app_name})
+    context.update(
+        {
+            "request": request,
+            "user": user,
+            "app_name": get_settings().app_name,
+            "can_write": bool(user and can_write_sport(user)),
+            "can_manage_staff": bool(user and can_manage_staff(user)),
+            "is_admin": bool(user and can_manage_club(user)),
+            "role_labels": ROLE_LABELS,
+        }
+    )
     return TEMPLATES.TemplateResponse(request, name, context)
 
 
@@ -69,7 +85,7 @@ def login_submit(
     if user is None or not verify_password(password, user.password_hash):
         return render(request, "login.html", error="Неверный email или пароль")
     if not user.is_active:
-        return render(request, "login.html", error="Доступ ещё не подтверждён администратором")
+        return render(request, "login.html", error="Доступ ещё не подтверждён")
     token = create_access_token(user.id, user.club_id, user.role)
     response = RedirectResponse("/", status_code=303)
     settings = get_settings()
@@ -138,7 +154,25 @@ def require_web_admin(request: Request, db: Session) -> User | RedirectResponse:
     user = require_web_user(request, db)
     if isinstance(user, RedirectResponse):
         return user
-    if user.role != ROLE_ADMIN:
+    if not can_manage_club(user):
+        return RedirectResponse("/", status_code=303)
+    return user
+
+
+def require_web_staff(request: Request, db: Session) -> User | RedirectResponse:
+    user = require_web_user(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    if not can_manage_staff(user):
+        return RedirectResponse("/", status_code=303)
+    return user
+
+
+def require_web_writer(request: Request, db: Session) -> User | RedirectResponse:
+    user = require_web_user(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    if not can_write_sport(user):
         return RedirectResponse("/", status_code=303)
     return user
 
@@ -180,12 +214,13 @@ def home(
         teams=teams,
         selected_team=selected_team,
         home_tab="calendar" if tab == "calendar" else "players",
+        can_create=can_write_sport(user) and bool(teams),
     )
 
 
 @router.get("/athletes/new", response_class=HTMLResponse)
 def athletes_new_page(request: Request, db: Session = Depends(get_db)):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     teams = db.query(Team).filter(Team.id.in_(coach_team_ids(db, user) or [-1])).order_by(Team.name).all()
@@ -205,7 +240,7 @@ def athletes_bulk_create(
     players_text: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     if not can_access_team(db, user, home_team_id):
@@ -258,6 +293,7 @@ def athletes_page(request: Request, db: Session = Depends(get_db)):
         athletes=visible_athletes(db, user),
         bot_username=get_settings().bot_username,
         bind_labels=BIND_LABELS,
+        can_create=can_write_sport(user) and bool(coach_team_ids(db, user)),
     )
 
 
@@ -270,7 +306,7 @@ def athletes_create(
     next: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     fallback = "/athletes/new"
@@ -303,7 +339,7 @@ def athletes_create(
 
 @router.post("/athletes/{athlete_id}/invite")
 def athletes_invite(athlete_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     athlete = db.get(AthleteProfile, athlete_id)
@@ -362,7 +398,7 @@ def athlete_update(
     is_active: str | None = Form(None),
     db: Session = Depends(get_db),
 ):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     athlete = db.get(AthleteProfile, athlete_id)
@@ -399,7 +435,7 @@ def athlete_update(
 
 @router.post("/athletes/{athlete_id}/unbind")
 def athlete_unbind(athlete_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     athlete = db.get(AthleteProfile, athlete_id)
@@ -422,7 +458,7 @@ def athlete_session_update(
     pain_note: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     athlete = db.get(AthleteProfile, athlete_id)
@@ -460,7 +496,7 @@ def athlete_session_update(
 
 @router.get("/sessions/new", response_class=HTMLResponse)
 def sessions_new_page(request: Request, db: Session = Depends(get_db)):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     team_ids = coach_team_ids(db, user)
@@ -524,6 +560,7 @@ def sessions_page(request: Request, db: Session = Depends(get_db)):
         sessions=sessions,
         deleted=request.query_params.get("deleted"),
         status_labels={"planned": "запланировано", "finished": "завершено", "cancelled": "отменено"},
+        can_create=can_write_sport(user) and bool(team_ids),
     )
 
 
@@ -537,7 +574,7 @@ async def sessions_create(
     duration_min: int = Form(...),
     db: Session = Depends(get_db),
 ):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     if not can_access_team(db, user, team_id):
@@ -601,7 +638,8 @@ def session_detail(session_id: int, request: Request, db: Session = Depends(get_
         foster=FOSTER_LABELS,
         start_value=session.starts_at.strftime("%Y-%m-%dT%H:%M"),
         can_start_rpe_early=(
-            session.rpe_requested_at is None
+            can_write_sport(user)
+            and session.rpe_requested_at is None
             and session_has_started(db, session)
             and session.team is not None
             and session.team.rpe_enabled is not False
@@ -614,7 +652,7 @@ def session_detail(session_id: int, request: Request, db: Session = Depends(get_
 
 @router.post("/sessions/{session_id}/roster")
 async def session_roster(session_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     session = db.get(TrainingSession, session_id)
@@ -636,7 +674,7 @@ def session_update_start(
     starts_at: str = Form(...),
     db: Session = Depends(get_db),
 ):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     session = db.get(TrainingSession, session_id)
@@ -659,7 +697,7 @@ def session_actual_duration(
     actual_duration_min: int = Form(...),
     db: Session = Depends(get_db),
 ):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     session = db.get(TrainingSession, session_id)
@@ -680,7 +718,7 @@ def session_participant_minutes(
     duration_min: int = Form(...),
     db: Session = Depends(get_db),
 ):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     session = db.get(TrainingSession, session_id)
@@ -704,7 +742,7 @@ def session_participant_minutes(
 
 @router.post("/sessions/{session_id}/request-rpe")
 def session_request_rpe(session_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     session = db.get(TrainingSession, session_id)
@@ -723,7 +761,7 @@ def session_request_rpe(session_id: int, request: Request, db: Session = Depends
 
 @router.post("/sessions/{session_id}/delete")
 def session_delete(session_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     session = db.get(TrainingSession, session_id)
@@ -738,7 +776,7 @@ def session_delete(session_id: int, request: Request, db: Session = Depends(get_
 
 @router.post("/sessions/{session_id}/finish")
 def session_finish(session_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_web_user(request, db)
+    user = require_web_writer(request, db)
     if isinstance(user, RedirectResponse):
         return user
     session = db.get(TrainingSession, session_id)
@@ -869,7 +907,7 @@ def export_page(request: Request, db: Session = Depends(get_db)):
 
 @router.get("/teams", response_class=HTMLResponse)
 def teams_page(request: Request, db: Session = Depends(get_db)):
-    user = require_web_admin(request, db)
+    user = require_web_staff(request, db)
     if isinstance(user, RedirectResponse):
         return user
     teams = db.query(Team).filter(Team.club_id == user.club_id).order_by(Team.name).all()
@@ -878,7 +916,7 @@ def teams_page(request: Request, db: Session = Depends(get_db)):
         coaches = (
             db.query(User)
             .join(CoachTeam, CoachTeam.user_id == User.id)
-            .filter(CoachTeam.team_id == team.id)
+            .filter(CoachTeam.team_id == team.id, User.role == ROLE_COACH)
             .order_by(User.full_name)
             .all()
         )
@@ -891,6 +929,7 @@ def teams_page(request: Request, db: Session = Depends(get_db)):
             {
                 "team": team,
                 "coaches": coaches,
+                "coach_ids": {coach.id for coach in coaches},
                 "players": players,
                 "morning_enabled": team.morning_enabled is not False,
                 "rpe_enabled": team.rpe_enabled is not False,
@@ -901,6 +940,7 @@ def teams_page(request: Request, db: Session = Depends(get_db)):
         "teams.html",
         user,
         rows=rows,
+        coaches=club_coaches(db, user.club_id),
         error=request.query_params.get("error"),
         saved=request.query_params.get("saved"),
     )
@@ -908,15 +948,10 @@ def teams_page(request: Request, db: Session = Depends(get_db)):
 
 @router.get("/teams/new", response_class=HTMLResponse)
 def teams_new_page(request: Request, db: Session = Depends(get_db)):
-    user = require_web_admin(request, db)
+    user = require_web_staff(request, db)
     if isinstance(user, RedirectResponse):
         return user
-    coaches = (
-        db.query(User)
-        .filter(User.club_id == user.club_id, User.is_active.is_(True))
-        .order_by(User.full_name)
-        .all()
-    )
+    coaches = club_coaches(db, user.club_id)
     return render(request, "team_new.html", user, coaches=coaches, error=request.query_params.get("error"))
 
 
@@ -926,7 +961,7 @@ async def teams_create(
     name: str = Form(...),
     db: Session = Depends(get_db),
 ):
-    user = require_web_admin(request, db)
+    user = require_web_staff(request, db)
     if isinstance(user, RedirectResponse):
         return user
     team_name = name.strip()
@@ -950,7 +985,7 @@ async def teams_create(
     coach_ids = [int(v) for v in form.getlist("coach_ids")]
     for coach_id in coach_ids:
         coach = db.get(User, coach_id)
-        if coach is None or coach.club_id != user.club_id:
+        if coach is None or coach.club_id != user.club_id or coach.role != ROLE_COACH:
             continue
         db.add(CoachTeam(user_id=coach.id, team_id=team.id))
     db.commit()
@@ -974,9 +1009,36 @@ async def teams_update_surveys(team_id: int, request: Request, db: Session = Dep
     return RedirectResponse("/teams?saved=1", status_code=303)
 
 
+@router.post("/teams/{team_id}/coaches")
+async def teams_update_coaches(team_id: int, request: Request, db: Session = Depends(get_db)):
+    user = require_web_staff(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    team = db.get(Team, team_id)
+    if team is None or team.club_id != user.club_id:
+        return RedirectResponse("/teams", status_code=303)
+    form = await request.form()
+    coach_ids = {int(v) for v in form.getlist("coach_ids")}
+    valid_ids = {coach.id for coach in club_coaches(db, user.club_id)}
+    coach_ids &= valid_ids
+    links = (
+        db.query(CoachTeam)
+        .join(User, User.id == CoachTeam.user_id)
+        .filter(CoachTeam.team_id == team.id, User.role == ROLE_COACH)
+        .all()
+    )
+    for link in links:
+        db.delete(link)
+    db.flush()
+    for coach_id in coach_ids:
+        db.add(CoachTeam(user_id=coach_id, team_id=team.id))
+    db.commit()
+    return RedirectResponse("/teams?saved=coaches", status_code=303)
+
+
 @router.get("/coaches", response_class=HTMLResponse)
 def coaches_page(request: Request, db: Session = Depends(get_db)):
-    user = require_web_admin(request, db)
+    user = require_web_staff(request, db)
     if isinstance(user, RedirectResponse):
         return user
     coaches = db.query(User).filter(User.club_id == user.club_id).order_by(User.full_name).all()
@@ -988,21 +1050,28 @@ def coaches_page(request: Request, db: Session = Depends(get_db)):
                 "teams": [link.team.name for link in coach.team_links],
             }
         )
-    return render(request, "coaches.html", user, rows=rows)
+    return render(request, "coaches.html", user, rows=rows, saved=request.query_params.get("saved"))
 
 
 @router.get("/coaches/new", response_class=HTMLResponse)
 def coaches_new_page(request: Request, db: Session = Depends(get_db)):
-    user = require_web_admin(request, db)
+    user = require_web_staff(request, db)
     if isinstance(user, RedirectResponse):
         return user
     teams = db.query(Team).filter(Team.club_id == user.club_id).order_by(Team.name).all()
-    return render(request, "coach_new.html", user, teams=teams, error=request.query_params.get("error"))
+    return render(
+        request,
+        "coach_new.html",
+        user,
+        teams=teams,
+        assignable_roles=assignable_roles(user),
+        error=request.query_params.get("error"),
+    )
 
 
 @router.get("/coaches/{coach_id}", response_class=HTMLResponse)
 def coach_detail(coach_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_web_admin(request, db)
+    user = require_web_staff(request, db)
     if isinstance(user, RedirectResponse):
         return user
     coach = db.get(User, coach_id)
@@ -1016,6 +1085,9 @@ def coach_detail(coach_id: int, request: Request, db: Session = Depends(get_db))
         coach=coach,
         teams=teams,
         team_ids={link.team_id for link in coach.team_links},
+        assignable_roles=assignable_roles(user),
+        can_edit_role=_can_edit_staff_role(user, coach),
+        can_delete_staff=_can_delete_staff(db, user, coach),
         saved=request.query_params.get("saved"),
         error=request.query_params.get("error"),
     )
@@ -1027,9 +1099,10 @@ async def coaches_create(
     full_name: str = Form(...),
     email: str = Form(...),
     password: str = Form(...),
+    role: str = Form(ROLE_COACH),
     db: Session = Depends(get_db),
 ):
-    user = require_web_admin(request, db)
+    user = require_web_staff(request, db)
     if isinstance(user, RedirectResponse):
         return user
     name = full_name.strip()
@@ -1039,20 +1112,22 @@ async def coaches_create(
     clash = db.query(User).filter(User.email == mail).one_or_none()
     if clash:
         return RedirectResponse("/coaches/new?error=email_taken", status_code=303)
+    staff_role = resolve_staff_role(user, role)
     coach = User(
         club_id=user.club_id,
         email=mail,
         password_hash=hash_password(password),
         full_name=name,
-        role="coach",
+        role=staff_role,
     )
     db.add(coach)
     db.flush()
-    form = await request.form()
-    team_ids = [int(v) for v in form.getlist("team_ids")]
-    for team_id in team_ids:
-        if can_access_team(db, user, team_id):
-            db.add(CoachTeam(user_id=coach.id, team_id=team_id))
+    if staff_role == ROLE_COACH:
+        form = await request.form()
+        team_ids = [int(v) for v in form.getlist("team_ids")]
+        for team_id in team_ids:
+            if can_access_team(db, user, team_id):
+                db.add(CoachTeam(user_id=coach.id, team_id=team_id))
     db.commit()
     return RedirectResponse(f"/coaches/{coach.id}", status_code=303)
 
@@ -1069,29 +1144,107 @@ def _set_coach_teams(db: Session, coach: User, team_ids: list[int], club_id: int
         db.add(CoachTeam(user_id=coach.id, team_id=team_id))
 
 
+def _active_admin_count(db: Session, club_id: int) -> int:
+    return (
+        db.query(User)
+        .filter(User.club_id == club_id, User.role == ROLE_ADMIN, User.is_active.is_(True))
+        .count()
+    )
+
+
+def _can_edit_staff_role(actor: User, coach: User) -> bool:
+    if actor.id == coach.id:
+        return False
+    if coach.role == ROLE_ADMIN and not can_manage_club(actor):
+        return False
+    return bool(assignable_roles(actor))
+
+
+def _can_delete_staff(db: Session, actor: User, coach: User) -> bool:
+    if actor.id == coach.id:
+        return False
+    if coach.role == ROLE_ADMIN and not can_manage_club(actor):
+        return False
+    if coach.role == ROLE_ADMIN and coach.is_active and _active_admin_count(db, actor.club_id) <= 1:
+        return False
+    return True
+
+
+def _apply_staff_role(db: Session, coach: User, role: str, team_ids: list[int], club_id: int) -> None:
+    coach.role = role
+    if role == ROLE_COACH:
+        _set_coach_teams(db, coach, team_ids, club_id)
+        return
+    for link in list(coach.team_links):
+        db.delete(link)
+
+
 @router.post("/coaches/{coach_id}/approve")
 async def coaches_approve(coach_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_web_admin(request, db)
+    user = require_web_staff(request, db)
     if isinstance(user, RedirectResponse):
         return user
     coach = db.get(User, coach_id)
-    if coach is None or coach.club_id != user.club_id or coach.role == ROLE_ADMIN:
+    if coach is None or coach.club_id != user.club_id or coach.is_active:
         return RedirectResponse("/coaches", status_code=303)
     form = await request.form()
+    requested = str(form.get("role") or ROLE_COACH)
+    if requested not in assignable_roles(user):
+        return RedirectResponse(f"/coaches/{coach.id}?error=role", status_code=303)
     team_ids = [int(v) for v in form.getlist("team_ids")]
     coach.is_active = True
-    _set_coach_teams(db, coach, team_ids, user.club_id)
+    _apply_staff_role(db, coach, requested, team_ids, user.club_id)
     db.commit()
     return RedirectResponse(f"/coaches/{coach.id}?saved=approved", status_code=303)
 
 
-@router.post("/coaches/{coach_id}/teams")
-async def coaches_update_teams(coach_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_web_admin(request, db)
+@router.post("/coaches/{coach_id}/role")
+async def coaches_update_role(coach_id: int, request: Request, db: Session = Depends(get_db)):
+    user = require_web_staff(request, db)
     if isinstance(user, RedirectResponse):
         return user
     coach = db.get(User, coach_id)
-    if coach is None or coach.club_id != user.club_id or coach.role == ROLE_ADMIN or not coach.is_active:
+    if coach is None or coach.club_id != user.club_id or not _can_edit_staff_role(user, coach):
+        return RedirectResponse("/coaches", status_code=303)
+    form = await request.form()
+    requested = str(form.get("role") or coach.role)
+    if requested not in assignable_roles(user):
+        return RedirectResponse(f"/coaches/{coach.id}?error=role", status_code=303)
+    if (
+        coach.role == ROLE_ADMIN
+        and requested != ROLE_ADMIN
+        and coach.is_active
+        and _active_admin_count(db, user.club_id) <= 1
+    ):
+        return RedirectResponse(f"/coaches/{coach.id}?error=last_admin", status_code=303)
+    team_ids = [link.team_id for link in coach.team_links]
+    _apply_staff_role(db, coach, requested, team_ids, user.club_id)
+    db.commit()
+    return RedirectResponse(f"/coaches/{coach.id}?saved=role", status_code=303)
+
+
+@router.post("/coaches/{coach_id}/delete")
+def coaches_delete(coach_id: int, request: Request, db: Session = Depends(get_db)):
+    user = require_web_staff(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    coach = db.get(User, coach_id)
+    if coach is None or coach.club_id != user.club_id:
+        return RedirectResponse("/coaches", status_code=303)
+    if not _can_delete_staff(db, user, coach):
+        return RedirectResponse(f"/coaches/{coach.id}?error=delete", status_code=303)
+    db.delete(coach)
+    db.commit()
+    return RedirectResponse("/coaches?saved=deleted", status_code=303)
+
+
+@router.post("/coaches/{coach_id}/teams")
+async def coaches_update_teams(coach_id: int, request: Request, db: Session = Depends(get_db)):
+    user = require_web_staff(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    coach = db.get(User, coach_id)
+    if coach is None or coach.club_id != user.club_id or coach.role != ROLE_COACH or not coach.is_active:
         return RedirectResponse("/coaches", status_code=303)
     form = await request.form()
     team_ids = [int(v) for v in form.getlist("team_ids")]

@@ -4,11 +4,19 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.constants import BIND_NO_USERNAME, BIND_UNBOUND, ROLE_ADMIN
+from app.constants import BIND_NO_USERNAME, BIND_UNBOUND, ROLE_COACH
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import AthleteProfile, CoachTeam, Team, User
-from app.services.access import can_access_team, can_view_athlete, visible_athletes
+from app.services.access import (
+    can_access_team,
+    can_manage_club,
+    can_manage_staff,
+    can_view_athlete,
+    can_write_sport,
+    resolve_staff_role,
+    visible_athletes,
+)
 from app.services.binding import create_invite, refresh_bind_status
 from app.services.usernames import normalize_username
 from app.config import get_settings
@@ -38,11 +46,22 @@ class CoachIn(BaseModel):
     password: str
     full_name: str
     team_ids: list[int] = Field(default_factory=list)
+    role: str = ROLE_COACH
 
 
 def _require_admin(user: User) -> None:
-    if user.role != ROLE_ADMIN:
+    if not can_manage_club(user):
         raise HTTPException(status_code=403, detail="Только администратор клуба")
+
+
+def _require_staff(user: User) -> None:
+    if not can_manage_staff(user):
+        raise HTTPException(status_code=403, detail="Недостаточно прав")
+
+
+def _require_writer(user: User) -> None:
+    if not can_write_sport(user):
+        raise HTTPException(status_code=403, detail="Недостаточно прав")
 
 
 @router.get("/teams")
@@ -64,7 +83,7 @@ def list_teams(user: User = Depends(get_current_user), db: Session = Depends(get
 
 @router.post("/teams")
 def create_team(payload: TeamIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _require_admin(user)
+    _require_staff(user)
     team = Team(
         club_id=user.club_id,
         name=payload.name.strip(),
@@ -122,6 +141,7 @@ def list_athletes(user: User = Depends(get_current_user), db: Session = Depends(
 
 @router.post("/athletes")
 def create_athlete(payload: AthleteIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _require_writer(user)
     if not can_access_team(db, user, payload.home_team_id):
         raise HTTPException(status_code=403, detail="Нет доступа к команде")
     username = normalize_username(payload.telegram_username)
@@ -150,6 +170,7 @@ def create_athlete(payload: AthleteIn, user: User = Depends(get_current_user), d
 def update_athlete(
     athlete_id: int, payload: AthleteIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
+    _require_writer(user)
     athlete = db.get(AthleteProfile, athlete_id)
     if athlete is None or not can_view_athlete(db, user, athlete):
         raise HTTPException(status_code=404, detail="Игрок не найден")
@@ -168,6 +189,7 @@ def update_athlete(
 
 @router.post("/athletes/{athlete_id}/invite")
 def invite_athlete(athlete_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _require_writer(user)
     athlete = db.get(AthleteProfile, athlete_id)
     if athlete is None or not can_view_athlete(db, user, athlete):
         raise HTTPException(status_code=404, detail="Игрок не найден")
@@ -179,22 +201,24 @@ def invite_athlete(athlete_id: int, user: User = Depends(get_current_user), db: 
 
 @router.post("/coaches")
 def create_coach(payload: CoachIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _require_admin(user)
+    _require_staff(user)
     from app.security import hash_password
 
+    staff_role = resolve_staff_role(user, payload.role)
     coach = User(
         club_id=user.club_id,
         email=payload.email.lower().strip(),
         password_hash=hash_password(payload.password),
         full_name=payload.full_name.strip(),
-        role="coach",
+        role=staff_role,
     )
     db.add(coach)
     db.flush()
-    for team_id in payload.team_ids:
-        db.add(CoachTeam(user_id=coach.id, team_id=team_id))
+    if staff_role == ROLE_COACH:
+        for team_id in payload.team_ids:
+            db.add(CoachTeam(user_id=coach.id, team_id=team_id))
     db.commit()
-    return {"id": coach.id, "email": coach.email}
+    return {"id": coach.id, "email": coach.email, "role": coach.role}
 
 
 def _athlete_out(athlete: AthleteProfile) -> dict:

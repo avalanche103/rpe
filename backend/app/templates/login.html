@@ -6,8 +6,7 @@
     <img class="login-crest" src="/static/arsenal-dzerzhinsk-dark.png" alt="PFC Arsenal Dzerzhinsk">
     <p class="login-kicker">PFC Arsenal Dzerzhinsk</p>
     <h1>Вход для тренера</h1>
-    <p class="muted">Панель контроля нагрузки</p>
-    {% if registered %}<p class="ok-msg">Заявка отправлена. Администратор подтвердит доступ.</p>{% endif %}
+    {% if registered %}<p class="ok-msg">Заявка отправлена. Доступ подтвердят после проверки.</p>{% endif %}
     {% if error %}<p class="error">{{ error }}</p>{% endif %}
     <form method="post" action="/login">
       <label>Email</label>

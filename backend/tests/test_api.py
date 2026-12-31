@@ -1031,7 +1031,7 @@ def test_coach_registration_requires_admin_approval(client: TestClient, admin_to
         follow_redirects=False,
     )
     assert pending_login.status_code == 200
-    assert "Доступ ещё не подтверждён администратором" in pending_login.text
+    assert "Доступ ещё не подтверждён" in pending_login.text
 
     api_pending = client.post("/api/auth/login", json={"email": "new.coach@club.local", "password": NEW_USER_PASSWORD})
     assert api_pending.status_code == 403
@@ -1058,7 +1058,7 @@ def test_coach_registration_requires_admin_approval(client: TestClient, admin_to
 
     approved = client.post(
         f"/coaches/{coach_id}/approve",
-        data={"team_ids": str(team_id)},
+        data={"role": "coach", "team_ids": str(team_id)},
         follow_redirects=False,
     )
     assert approved.status_code == 303
@@ -1137,3 +1137,425 @@ def _invite(client: TestClient, token: str, athlete_id: int) -> str:
     response = client.post(f"/api/athletes/{athlete_id}/invite", headers=auth(token))
     assert response.status_code == 200
     return response.json()["token"]
+
+
+def _web_login(client: TestClient, email: str, password: str) -> None:
+    response = client.post("/login", data={"email": email, "password": password}, follow_redirects=False)
+    assert response.status_code == 303
+
+
+def test_coach_creates_player_and_session_only_in_own_team(client: TestClient, admin_token: str, coach_token: str):
+    teams = {item["name"]: item["id"] for item in client.get("/api/teams", headers=auth(admin_token)).json()}
+    created = client.post(
+        "/api/athletes",
+        json={"full_name": "Игрок Основы", "home_team_id": teams["Основа"]},
+        headers=auth(coach_token),
+    )
+    assert created.status_code == 200
+    assert created.json()["home_team_id"] == teams["Основа"]
+
+    forbidden_player = client.post(
+        "/api/athletes",
+        json={"full_name": "Чужой Игрок", "home_team_id": teams["Дубль"]},
+        headers=auth(coach_token),
+    )
+    assert forbidden_player.status_code == 403
+
+    starts = (datetime.now() + timedelta(days=2)).replace(microsecond=0).isoformat()
+    own_session = client.post(
+        "/api/sessions",
+        json={"team_id": teams["Основа"], "starts_at": starts, "duration_min": 80, "athlete_ids": [created.json()["id"]]},
+        headers=auth(coach_token),
+    )
+    assert own_session.status_code == 200
+    forbidden_session = client.post(
+        "/api/sessions",
+        json={"team_id": teams["Дубль"], "starts_at": starts, "duration_min": 80, "athlete_ids": []},
+        headers=auth(coach_token),
+    )
+    assert forbidden_session.status_code == 403
+
+    _web_login(client, COACH_EMAIL, COACH_PASSWORD)
+    teams_page = client.get("/teams", follow_redirects=False)
+    coaches_page = client.get("/coaches", follow_redirects=False)
+    assert teams_page.status_code == 303
+    assert coaches_page.status_code == 303
+    home = client.get("/")
+    assert "Создать игрока" in home.text
+    assert "Создать тренировку" in home.text
+    assert 'href="/teams"' not in home.text
+    assert 'href="/coaches"' not in home.text
+
+
+def test_two_coaches_share_one_team(client: TestClient, admin_token: str):
+    teams = {item["name"]: item["id"] for item in client.get("/api/teams", headers=auth(admin_token)).json()}
+    first = client.post(
+        "/api/coaches",
+        json={
+            "email": "coach.one@club.local",
+            "password": NEW_USER_PASSWORD,
+            "full_name": "Тренер Один",
+            "team_ids": [teams["Основа"]],
+        },
+        headers=auth(admin_token),
+    )
+    second = client.post(
+        "/api/coaches",
+        json={
+            "email": "coach.two@club.local",
+            "password": NEW_USER_PASSWORD,
+            "full_name": "Тренер Два",
+            "team_ids": [teams["Основа"]],
+        },
+        headers=auth(admin_token),
+    )
+    assert first.status_code == 200
+    assert second.status_code == 200
+
+    _web_login(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+    teams_page = client.get("/teams")
+    assert teams_page.status_code == 200
+    assert "Тренер Один" in teams_page.text
+    assert "Тренер Два" in teams_page.text
+    from app.db import SessionLocal
+    from app.models import User
+
+    db = SessionLocal()
+    try:
+        admin_id = db.query(User).filter(User.email == ADMIN_EMAIL).one().id
+        osnova_coach_id = db.query(User).filter(User.email == COACH_EMAIL).one().id
+    finally:
+        db.close()
+    assert f'name="coach_ids" value="{admin_id}"' not in teams_page.text
+    assigned = client.post(
+        f"/teams/{teams['Основа']}/coaches",
+        data={"coach_ids": [str(osnova_coach_id), str(first.json()["id"]), str(second.json()["id"])]},
+        follow_redirects=False,
+    )
+    assert assigned.status_code == 303
+    assert assigned.headers["location"] == "/teams?saved=coaches"
+
+    for email in ("coach.one@club.local", "coach.two@club.local"):
+        _web_login(client, email, NEW_USER_PASSWORD)
+        home = client.get("/")
+        assert home.status_code == 200
+        assert "Иван Основной" in home.text
+        assert "Пётр Дублёр" not in home.text
+        sessions = client.get("/sessions")
+        assert sessions.status_code == 200
+        assert "Утренняя тренировка" in sessions.text
+        athletes = client.get("/athletes")
+        assert "Иван Основной" in athletes.text
+
+
+def test_coach_without_team_sees_empty_state(client: TestClient, admin_token: str):
+    created = client.post(
+        "/api/coaches",
+        json={
+            "email": "coach.none@club.local",
+            "password": NEW_USER_PASSWORD,
+            "full_name": "Тренер Без Команды",
+            "team_ids": [],
+        },
+        headers=auth(admin_token),
+    )
+    assert created.status_code == 200
+    _web_login(client, "coach.none@club.local", NEW_USER_PASSWORD)
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "Администратор ещё не привязал вас к команде." in home.text
+    assert "Создать игрока" not in home.text
+    assert "Создать тренировку" not in home.text
+    create_player = client.get("/athletes/new")
+    assert "Администратор ещё не привязал вас к команде." in create_player.text
+    create_session = client.get("/sessions/new")
+    assert "Администратор ещё не привязал вас к команде." in create_session.text
+
+
+def test_director_sees_all_and_only_manages_staff(client: TestClient, admin_token: str):
+    created = client.post(
+        "/api/coaches",
+        json={
+            "email": "director@club.local",
+            "password": NEW_USER_PASSWORD,
+            "full_name": "Директор Клуба",
+            "role": "director",
+        },
+        headers=auth(admin_token),
+    )
+    assert created.status_code == 200
+    assert created.json()["role"] == "director"
+    login = client.post("/api/auth/login", json={"email": "director@club.local", "password": NEW_USER_PASSWORD})
+    assert login.status_code == 200
+    token = login.json()["token"]
+
+    teams = client.get("/api/teams", headers=auth(token)).json()
+    names = {item["name"] for item in teams}
+    assert {"Основа", "Дубль", "Лицензия"} <= names
+    athletes = client.get("/api/athletes", headers=auth(token)).json()
+    athlete_names = {item["full_name"] for item in athletes}
+    assert "Иван Основной" in athlete_names
+    assert "Пётр Дублёр" in athlete_names
+
+    team = client.post("/api/teams", json={"name": "Директорская"}, headers=auth(token))
+    assert team.status_code == 200
+    coach = client.post(
+        "/api/coaches",
+        json={
+            "email": "director.coach@club.local",
+            "password": NEW_USER_PASSWORD,
+            "full_name": "Тренер От Директора",
+            "team_ids": [team.json()["id"]],
+        },
+        headers=auth(token),
+    )
+    assert coach.status_code == 200
+    forbidden_player = client.post(
+        "/api/athletes",
+        json={"full_name": "Нельзя", "home_team_id": team.json()["id"]},
+        headers=auth(token),
+    )
+    assert forbidden_player.status_code == 403
+    starts = (datetime.now() + timedelta(days=3)).replace(microsecond=0).isoformat()
+    forbidden_session = client.post(
+        "/api/sessions",
+        json={"team_id": team.json()["id"], "starts_at": starts, "duration_min": 60, "athlete_ids": []},
+        headers=auth(token),
+    )
+    assert forbidden_session.status_code == 403
+    surveys = client.patch(
+        f"/api/teams/{team.json()['id']}",
+        json={"morning_enabled": False, "rpe_enabled": True},
+        headers=auth(token),
+    )
+    assert surveys.status_code == 403
+
+    _web_login(client, "director@club.local", NEW_USER_PASSWORD)
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "Создать команду" in home.text
+    assert "Создать тренера" in home.text
+    assert "Создать игрока" not in home.text
+    assert "Создать тренировку" not in home.text
+    assert 'href="/teams"' in home.text
+    teams_page = client.get("/teams")
+    assert teams_page.status_code == 200
+    assert "Сохранить тренеров" in teams_page.text or "Сохранить" in teams_page.text
+    coaches_page = client.get("/coaches")
+    assert "директор" in coaches_page.text
+    assigned = client.post(
+        f"/teams/{team.json()['id']}/coaches",
+        data={"coach_ids": [str(coach.json()["id"])]},
+        follow_redirects=False,
+    )
+    assert assigned.status_code == 303
+    athlete_page = client.get("/athletes")
+    assert "Приглашение" not in athlete_page.text
+    questionnaires = client.get("/api/questionnaires", headers=auth(token)).json()
+    assert questionnaires
+    assert all(item["can_edit"] is False for item in questionnaires)
+
+
+def test_registered_staff_can_be_assigned_role(client: TestClient):
+    client.post("/logout", follow_redirects=False)
+    registered = client.post(
+        "/register",
+        data={"full_name": "Новый Директор", "email": "new.director@club.local", "password": NEW_USER_PASSWORD},
+        follow_redirects=False,
+    )
+    assert registered.status_code == 303
+
+    from app.db import SessionLocal
+    from app.models import Team, TrainingSession, User
+
+    db = SessionLocal()
+    try:
+        pending = db.query(User).filter(User.email == "new.director@club.local").one()
+        pending_id = pending.id
+        team = db.query(Team).filter(Team.name == "Основа").one()
+        team_id = team.id
+        session_count = db.query(TrainingSession).count()
+        team_count = db.query(Team).count()
+    finally:
+        db.close()
+
+    _web_login(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+    card = client.get(f"/coaches/{pending_id}")
+    assert card.status_code == 200
+    assert 'name="role"' in card.text
+    assert "директор" in card.text
+    assert "админ" in card.text
+
+    approved = client.post(
+        f"/coaches/{pending_id}/approve",
+        data={"role": "director"},
+        follow_redirects=False,
+    )
+    assert approved.status_code == 303
+
+    db = SessionLocal()
+    try:
+        director = db.get(User, pending_id)
+        assert director.is_active is True
+        assert director.role == "director"
+        assert director.team_links == []
+    finally:
+        db.close()
+
+    client.post("/logout", follow_redirects=False)
+    _web_login(client, "new.director@club.local", NEW_USER_PASSWORD)
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "Создать команду" in home.text
+    assert "Создать игрока" not in home.text
+
+    client.post("/logout", follow_redirects=False)
+    _web_login(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+    promoted = client.post(
+        f"/coaches/{pending_id}/role",
+        data={"role": "club_admin"},
+        follow_redirects=False,
+    )
+    assert promoted.status_code == 303
+    db = SessionLocal()
+    try:
+        admin = db.get(User, pending_id)
+        assert admin.role == "club_admin"
+    finally:
+        db.close()
+
+    deleted = client.post(f"/coaches/{pending_id}/delete", follow_redirects=False)
+    assert deleted.status_code == 303
+    assert deleted.headers["location"] == "/coaches?saved=deleted"
+
+    db = SessionLocal()
+    try:
+        assert db.get(User, pending_id) is None
+        assert db.query(Team).count() == team_count
+        assert db.query(TrainingSession).count() == session_count
+        assert db.get(Team, team_id) is not None
+    finally:
+        db.close()
+
+
+def test_delete_coach_keeps_team_and_sessions(client: TestClient, admin_token: str):
+    created = client.post(
+        "/api/coaches",
+        json={
+            "email": "temp.coach@club.local",
+            "password": NEW_USER_PASSWORD,
+            "full_name": "Временный Тренер",
+        },
+        headers=auth(admin_token),
+    )
+    assert created.status_code == 200
+    coach_id = created.json()["id"]
+
+    from app.db import SessionLocal
+    from app.models import CoachTeam, Team, TrainingSession, User
+
+    db = SessionLocal()
+    try:
+        team = db.query(Team).filter(Team.name == "Основа").one()
+        team_id = team.id
+        db.add(CoachTeam(user_id=coach_id, team_id=team_id))
+        db.commit()
+        session_ids = [row.id for row in db.query(TrainingSession).filter(TrainingSession.team_id == team_id).all()]
+        athlete_ids = [athlete.id for athlete in team.athletes]
+    finally:
+        db.close()
+
+    _web_login(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+    card = client.get(f"/coaches/{coach_id}")
+    assert "Удалить сотрудника" in card.text
+    deleted = client.post(f"/coaches/{coach_id}/delete", follow_redirects=False)
+    assert deleted.status_code == 303
+
+    db = SessionLocal()
+    try:
+        assert db.get(User, coach_id) is None
+        assert db.get(Team, team_id) is not None
+        assert db.query(CoachTeam).filter(CoachTeam.user_id == coach_id).count() == 0
+        remaining = [row.id for row in db.query(TrainingSession).filter(TrainingSession.team_id == team_id).all()]
+        assert remaining == session_ids
+        team = db.get(Team, team_id)
+        assert [athlete.id for athlete in team.athletes] == athlete_ids
+    finally:
+        db.close()
+
+
+def test_cannot_delete_last_admin_or_self(client: TestClient):
+    _web_login(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+    from app.db import SessionLocal
+    from app.models import User
+
+    db = SessionLocal()
+    try:
+        admin = db.query(User).filter(User.email == ADMIN_EMAIL).one()
+        admin_id = admin.id
+    finally:
+        db.close()
+
+    card = client.get(f"/coaches/{admin_id}")
+    assert "Удалить сотрудника" not in card.text
+    blocked = client.post(f"/coaches/{admin_id}/delete", follow_redirects=False)
+    assert blocked.status_code == 303
+    assert blocked.headers["location"] == f"/coaches/{admin_id}?error=delete"
+
+    db = SessionLocal()
+    try:
+        assert db.get(User, admin_id) is not None
+        assert db.get(User, admin_id).role == "club_admin"
+    finally:
+        db.close()
+
+
+def test_director_cannot_assign_admin_role(client: TestClient, admin_token: str):
+    created = client.post(
+        "/api/coaches",
+        json={
+            "email": "role.director@club.local",
+            "password": NEW_USER_PASSWORD,
+            "full_name": "Директор Ролей",
+            "role": "director",
+        },
+        headers=auth(admin_token),
+    )
+    assert created.status_code == 200
+    client.post("/logout", follow_redirects=False)
+    registered = client.post(
+        "/register",
+        data={"full_name": "Заявка На Админа", "email": "want.admin@club.local", "password": NEW_USER_PASSWORD},
+        follow_redirects=False,
+    )
+    assert registered.status_code == 303
+
+    from app.db import SessionLocal
+    from app.models import User
+
+    db = SessionLocal()
+    try:
+        pending = db.query(User).filter(User.email == "want.admin@club.local").one()
+        pending_id = pending.id
+    finally:
+        db.close()
+
+    _web_login(client, "role.director@club.local", NEW_USER_PASSWORD)
+    card = client.get(f"/coaches/{pending_id}")
+    assert card.status_code == 200
+    assert 'value="club_admin"' not in card.text
+    blocked = client.post(
+        f"/coaches/{pending_id}/approve",
+        data={"role": "club_admin"},
+        follow_redirects=False,
+    )
+    assert blocked.status_code == 303
+    assert blocked.headers["location"] == f"/coaches/{pending_id}?error=role"
+
+    db = SessionLocal()
+    try:
+        pending = db.get(User, pending_id)
+        assert pending.is_active is False
+        assert pending.role == "coach"
+    finally:
+        db.close()
