@@ -7,7 +7,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.constants import BIND_LABELS, FOSTER_LABELS, PAIN_CHOICE_LABELS, ROLE_ADMIN, ROLE_COACH, ROLE_LABELS, SESSION_TYPES
+from app.constants import BIND_LABELS, FOSTER_LABELS, PAIN_CHOICE_LABELS, ROLE_ADMIN, ROLE_COACH, ROLE_LABELS, SESSION_TYPE_TRAINING, SESSION_TYPES
 from app.db import get_db
 from app.models import AthleteProfile, Club, CoachTeam, Question, Questionnaire, Team, TrainingSession, User
 from app.security import create_access_token, hash_password, verify_password
@@ -579,6 +579,8 @@ async def sessions_create(
         return user
     if not can_access_team(db, user, team_id):
         return RedirectResponse("/sessions", status_code=303)
+    if session_type not in SESSION_TYPES:
+        session_type = SESSION_TYPE_TRAINING
     form = await request.form()
     athlete_ids = [int(v) for v in form.getlist("athlete_ids")]
     start = datetime.fromisoformat(starts_at)

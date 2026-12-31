@@ -605,6 +605,7 @@ h3 { margin: 0 0 8px; font-size: 16px; }
 .cal-rpe.high { background: #fde8e6; color: #b42318; }
 .cal-event.match { background: #fdecea; border-left-color: var(--accent); }
 .cal-event.recovery { background: #f4efe6; border-left-color: #a89068; }
+.cal-event.individual { background: #eef3f8; border-left-color: #3d5a80; }
 .cal-event.finished { opacity: 0.86; }
 .cal-time { display: block; font-weight: 700; color: var(--accent-2); }
 .cal-title { display: block; font-weight: 600; }

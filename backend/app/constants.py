@@ -51,11 +51,17 @@ ROLE_LABELS = {
     ROLE_COACH: "тренер",
 }
 
+SESSION_TYPE_TRAINING = "training"
+SESSION_TYPE_MATCH = "match"
+SESSION_TYPE_RECOVERY = "recovery"
+SESSION_TYPE_INDIVIDUAL = "individual"
 SESSION_TYPES = {
-    "training": "Тренировка",
-    "match": "Игра",
-    "recovery": "Восстановление",
+    SESSION_TYPE_TRAINING: "Тренировка",
+    SESSION_TYPE_MATCH: "Игра",
+    SESSION_TYPE_RECOVERY: "Восстановление",
+    SESSION_TYPE_INDIVIDUAL: "Самостоятельная работа",
 }
+INDIVIDUAL_RPE_TIME = "18:00"
 
 BIND_UNBOUND = "unbound"
 BIND_BOUND = "bound"

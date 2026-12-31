@@ -14,11 +14,11 @@
       </div>
       <div>
         <label>Тип</label>
-        <select name="session_type">{% for key, label in session_types.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+        <select name="session_type" id="session-type">{% for key, label in session_types.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
       </div>
       <div>
         <label>Название</label>
-        <input name="title" value="Тренировка">
+        <input name="title" id="session-title" value="Тренировка">
       </div>
       <div>
         <label>Начало</label>
@@ -51,6 +51,22 @@
         box.checked = box.dataset.homeTeam === teamId;
       });
     });
+    const typeSelect = document.getElementById("session-type");
+    const titleInput = document.getElementById("session-title");
+    const defaultTitles = {
+      training: "Тренировка",
+      match: "Игра",
+      recovery: "Восстановление",
+      individual: "Самостоятельная работа",
+    };
+    if (typeSelect && titleInput) {
+      typeSelect.addEventListener("change", function () {
+        const known = Object.values(defaultTitles);
+        if (!titleInput.value || known.indexOf(titleInput.value) !== -1) {
+          titleInput.value = defaultTitles[typeSelect.value] || "Занятие";
+        }
+      });
+    }
   })();
 </script>
 {% endblock %}

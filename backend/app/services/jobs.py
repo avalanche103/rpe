@@ -1,8 +1,9 @@
 import json
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from sqlalchemy.orm import Session
 
+from app.constants import INDIVIDUAL_RPE_TIME, SESSION_TYPE_INDIVIDUAL
 from app.models import (
     AthleteProfile,
     Club,
@@ -19,6 +20,13 @@ RPE_REQUEST_DELAY = timedelta(minutes=30)
 
 def club_naive_now(club: Club):
     return club_now(club.timezone).replace(tzinfo=None)
+
+
+def rpe_request_due_at(session: TrainingSession) -> datetime:
+    if session.session_type == SESSION_TYPE_INDIVIDUAL:
+        hour, minute = (int(part) for part in INDIVIDUAL_RPE_TIME.split(":"))
+        return datetime.combine(session.starts_at.date(), time(hour, minute))
+    return session.ends_at + RPE_REQUEST_DELAY
 
 
 def enqueue_due_jobs(db: Session) -> int:
@@ -175,7 +183,7 @@ def _request_rpe(db: Session, club: Club) -> int:
     for session in sessions:
         if not session_rpe_enabled(session):
             continue
-        if session.ends_at + RPE_REQUEST_DELAY > now:
+        if rpe_request_due_at(session) > now:
             continue
         created += request_session_rpe(db, session)
     return created

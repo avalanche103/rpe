@@ -627,6 +627,72 @@ def test_rpe_requests_30_minutes_after_planned_end(client: TestClient, admin_tok
         db.close()
 
 
+def test_individual_work_requests_rpe_at_18(client: TestClient, admin_token: str, monkeypatch):
+    from app.db import SessionLocal
+    from app.models import Notification, TrainingSession
+    from app.services.jobs import enqueue_due_jobs, rpe_request_due_at
+
+    athletes = client.get("/api/athletes", headers=auth(admin_token)).json()
+    ivan = next(item for item in athletes if item["full_name"] == "Иван Основной")
+    client.post(
+        "/internal/bot/bind-username",
+        json={"telegram_id": 1001, "username": "ivan_osnova"},
+        headers=bot_headers(),
+    )
+    teams = {item["name"]: item["id"] for item in client.get("/api/teams", headers=auth(admin_token)).json()}
+    created = client.post(
+        "/api/sessions",
+        json={
+            "team_id": teams["Основа"],
+            "title": "Самостоятельная работа",
+            "session_type": "individual",
+            "starts_at": "2026-12-30T10:00:00",
+            "duration_min": 60,
+            "athlete_ids": [ivan["id"]],
+        },
+        headers=auth(admin_token),
+    )
+    assert created.status_code == 200
+    assert created.json()["session_type"] == "individual"
+
+    login = client.post("/login", data={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}, follow_redirects=False)
+    assert login.status_code == 303
+    create_page = client.get("/sessions/new")
+    assert "Самостоятельная работа" in create_page.text
+
+    db = SessionLocal()
+    try:
+        session = db.get(TrainingSession, created.json()["id"])
+        assert rpe_request_due_at(session) == datetime(2026, 12, 30, 18, 0)
+        session.status = "planned"
+        session.rpe_requested_at = None
+        db.commit()
+
+        monkeypatch.setattr("app.services.jobs.club_naive_now", lambda club: datetime(2026, 12, 30, 17, 59))
+        enqueue_due_jobs(db)
+        db.refresh(session)
+        assert session.rpe_requested_at is None
+        pending = (
+            db.query(Notification)
+            .filter(Notification.session_id == session.id, Notification.kind == "rpe")
+            .count()
+        )
+        assert pending == 0
+
+        monkeypatch.setattr("app.services.jobs.club_naive_now", lambda club: datetime(2026, 12, 30, 18, 0))
+        enqueue_due_jobs(db)
+        db.refresh(session)
+        assert session.rpe_requested_at is not None
+        sent = (
+            db.query(Notification)
+            .filter(Notification.session_id == session.id, Notification.kind == "rpe", Notification.athlete_id == ivan["id"])
+            .count()
+        )
+        assert sent == 1
+    finally:
+        db.close()
+
+
 def test_future_session_cannot_start_rpe_early(client: TestClient, admin_token: str):
     from datetime import timedelta
 

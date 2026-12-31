@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.constants import SESSION_TYPE_TRAINING, SESSION_TYPES
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import AthleteProfile, SessionParticipant, TrainingSession, User
@@ -53,11 +54,12 @@ def create_session(payload: SessionIn, user: User = Depends(get_current_user), d
     from datetime import timedelta
 
     ends = starts + timedelta(minutes=payload.duration_min)
+    session_type = payload.session_type if payload.session_type in SESSION_TYPES else SESSION_TYPE_TRAINING
     session = TrainingSession(
         club_id=user.club_id,
         team_id=payload.team_id,
         title=payload.title.strip() or "Занятие",
-        session_type=payload.session_type,
+        session_type=session_type,
         starts_at=starts,
         ends_at=ends,
         duration_min=payload.duration_min,
