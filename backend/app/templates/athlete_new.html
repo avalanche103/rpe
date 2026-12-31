@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="muted"><a href="/athletes">← К списку игроков</a> · <a href="/">Сводка</a></p>
+<h1>Создать игрока</h1>
+{% if error == "empty_name" %}<p class="error">Имя игрока не может быть пустым.</p>{% endif %}
+{% if error == "username_taken" %}<p class="error">Такой Telegram-логин уже есть в клубе.</p>{% endif %}
+<section class="card">
+  <h2>Один игрок</h2>
+  <form method="post" action="/athletes">
+    <div class="grid">
+      <div>
+        <label>Имя</label>
+        <input name="full_name" required>
+      </div>
+      <div>
+        <label>Домашняя команда</label>
+        <select name="home_team_id">
+          {% for team in teams %}<option value="{{ team.id }}">{{ team.name }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <label>Telegram-логин</label>
+    <input name="telegram_username" placeholder="@username">
+    <p><button type="submit">Создать игрока</button></p>
+  </form>
+</section>
+<section class="card">
+  <h2>Список игроков</h2>
+  <p class="muted">По одному игроку в строке. Можно добавить Telegram через пробел: Иванов Иван @ivanov</p>
+  <form method="post" action="/athletes/bulk">
+    <label>Домашняя команда</label>
+    <select name="home_team_id">
+      {% for team in teams %}<option value="{{ team.id }}">{{ team.name }}</option>{% endfor %}
+    </select>
+    <label>Игроки</label>
+    <textarea name="players_text" placeholder="Иванов Иван&#10;Петров Пётр @petrov" required></textarea>
+    <p><button type="submit">Добавить список</button></p>
+  </form>
+</section>
+{% endblock %}

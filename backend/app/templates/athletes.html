@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Игроки клуба</h1>
+<div class="actions home-actions">
+  <a class="btn" href="/athletes/new">Создать игрока</a>
+</div>
+{% if request.query_params.get("created") %}
+<p class="ok-msg">Добавлено игроков: {{ request.query_params.get("created") }}</p>
+{% endif %}
+{% if request.query_params.get("invite") %}
+<div class="card">
+  <p>Ссылка-приглашение:</p>
+  <p><code>https://t.me/{{ bot_username or "BOT" }}?start={{ request.query_params.get("invite") }}</code></p>
+  <p class="muted">Если имя бота ещё не задано, передайте игроку токен: {{ request.query_params.get("invite") }}</p>
+</div>
+{% endif %}
+<section class="card">
+  <div class="table-scroll desktop-only">
+    <table class="athletes-table">
+      <tr><th>Игрок</th><th>Команда</th><th>Telegram</th><th>Статус</th><th></th></tr>
+      {% for athlete in athletes %}
+      <tr>
+        <td><a href="/athletes/{{ athlete.id }}">{{ athlete.full_name }}</a></td>
+        <td>{{ athlete.home_team.name }}</td>
+        <td>{{ athlete.telegram_username or "нет логина" }}</td>
+        <td>{{ bind_labels.get(athlete.bind_status, athlete.bind_status) }}</td>
+        <td>
+          {% if athlete.bind_status != "bound" %}
+          <form method="post" action="/athletes/{{ athlete.id }}/invite">
+            <button class="secondary compact" type="submit">Приглашение</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">Игроков пока нет.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  <div class="mobile-cards mobile-only">
+    {% for athlete in athletes %}
+    <article class="mobile-card">
+      <a href="/athletes/{{ athlete.id }}"><strong>{{ athlete.full_name }}</strong></a>
+      <div class="muted">{{ athlete.home_team.name }} · {{ athlete.telegram_username or "нет логина" }}</div>
+      <div>{{ bind_labels.get(athlete.bind_status, athlete.bind_status) }}</div>
+      {% if athlete.bind_status != "bound" %}
+      <form method="post" action="/athletes/{{ athlete.id }}/invite">
+        <button class="secondary compact" type="submit">Приглашение</button>
+      </form>
+      {% endif %}
+    </article>
+    {% else %}
+    <p class="muted">Игроков пока нет.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

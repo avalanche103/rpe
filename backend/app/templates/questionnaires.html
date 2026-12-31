@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Анкеты</h1>
+{% for item in questionnaires %}
+{% set questionnaire = item.obj %}
+<section class="card">
+  <h2>{{ questionnaire.name }}</h2>
+  <p class="muted">
+    {% if questionnaire.kind == "morning" %}Wellness{% else %}RPE{% endif %}
+    {% if questionnaire.team %} · {{ questionnaire.team.name }}{% endif %}
+    {% if questionnaire.kind == "morning" and questionnaire.team and not questionnaire.team.morning_enabled %} · выключена для команды{% endif %}
+    {% if questionnaire.is_system %} · системная{% endif %}
+  </p>
+  {% set qtype_labels = {"scale_1_5": "Шкала 1–5", "scale_0_10": "Шкала 0–10", "choice": "Выбор", "yes_no": "Да/нет", "text": "Текст", "number": "Число"} %}
+  <div class="table-scroll desktop-only">
+    <table>
+      <tr><th>Вопрос</th><th>Тип</th><th>Обяз.</th><th></th></tr>
+      {% for question in item.questions %}
+      <tr>
+        <td>
+          {% if item.can_edit %}
+          <form method="post" action="/questionnaires/questions/{{ question.id }}" class="inline-form">
+            <input name="prompt" value="{{ question.prompt }}" required>
+            <button type="submit">Сохранить</button>
+          </form>
+          {% else %}
+          {{ question.prompt }}
+          {% endif %}
+          {% if question.is_core %} <span class="muted">базовый</span>{% elif question.is_system %} <span class="muted">системный</span>{% endif %}
+          {% if question.min_label or question.max_label %}
+          <div class="muted">1 — {{ question.min_label }} · 5 — {{ question.max_label }}</div>
+          {% endif %}
+          {% if question.choices %}
+          <div class="muted">{% for choice in question.choices %}{{ choice.label }}{% if not loop.last %} · {% endif %}{% endfor %}</div>
+          {% endif %}
+          {% if question.show_if %}
+          <div class="muted">Показывается, если есть боль или дискомфорт.</div>
+          {% endif %}
+        </td>
+        <td>{{ qtype_labels.get(question.qtype, question.qtype) }}</td>
+        <td>{{ "да" if question.required else "нет" }}</td>
+        <td>
+          {% if item.can_edit and not question.is_core and not question.is_system %}
+          <form method="post" action="/questionnaires/questions/{{ question.id }}/delete">
+            <button type="submit" class="btn secondary">Удалить</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  <div class="mobile-cards mobile-only">
+    {% for question in item.questions %}
+    <article class="mobile-card">
+      {% if item.can_edit %}
+      <form method="post" action="/questionnaires/questions/{{ question.id }}">
+        <textarea name="prompt" required>{{ question.prompt }}</textarea>
+        <button type="submit">Сохранить</button>
+      </form>
+      {% else %}
+      <strong>{{ question.prompt }}</strong>
+      {% endif %}
+      <div class="muted">{{ qtype_labels.get(question.qtype, question.qtype) }} · {{ "обязательный" if question.required else "необязательный" }}{% if question.is_core %} · базовый{% elif question.is_system %} · системный{% endif %}</div>
+      {% if question.min_label or question.max_label %}
+      <div class="muted">1 — {{ question.min_label }} · 5 — {{ question.max_label }}</div>
+      {% endif %}
+      {% if question.choices %}
+      <div class="muted">{% for choice in question.choices %}{{ choice.label }}{% if not loop.last %} · {% endif %}{% endfor %}</div>
+      {% endif %}
+      {% if question.show_if %}
+      <div class="muted">Показывается, если есть боль или дискомфорт.</div>
+      {% endif %}
+      {% if item.can_edit and not question.is_core and not question.is_system %}
+      <form method="post" action="/questionnaires/questions/{{ question.id }}/delete">
+        <button type="submit" class="btn secondary">Удалить</button>
+      </form>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% if item.can_edit %}
+  <form method="post" action="/questionnaires/{{ questionnaire.id }}/questions">
+    <label>Новый вопрос команды</label>
+    <input name="prompt" required>
+    <label>Тип</label>
+    <select name="qtype">
+      <option value="scale_1_5">Шкала 1–5</option>
+      <option value="scale_0_10">Шкала 0–10</option>
+      <option value="choice">Выбор из вариантов</option>
+      <option value="yes_no">Да/нет</option>
+      <option value="text">Текст</option>
+      <option value="number">Число</option>
+    </select>
+    <label><input type="checkbox" name="required"> Обязательный</label>
+    <p><button type="submit">Добавить</button></p>
+  </form>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

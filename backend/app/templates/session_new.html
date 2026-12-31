@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="muted"><a href="/sessions">← К занятиям</a> · <a href="/">Сводка</a></p>
+<h1>Создать тренировку</h1>
+<section class="card">
+  <form method="post" action="/sessions">
+    <div class="grid">
+      <div>
+        <label>Команда занятия</label>
+        <select name="team_id" id="session-team">{% for team in teams %}<option value="{{ team.id }}" {% if team.id == default_team_id %}selected{% endif %}>{{ team.name }}</option>{% endfor %}</select>
+      </div>
+      <div>
+        <label>Тип</label>
+        <select name="session_type">{% for key, label in session_types.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+      </div>
+      <div>
+        <label>Название</label>
+        <input name="title" value="Тренировка">
+      </div>
+      <div>
+        <label>Начало</label>
+        <input type="datetime-local" name="starts_at" value="{{ default_start }}" required>
+      </div>
+      <div>
+        <label>Длительность, мин</label>
+        <input type="number" name="duration_min" value="90" min="1" required>
+      </div>
+    </div>
+    <label>Состав</label>
+    <div class="checks">
+      {% for athlete in club_athletes %}
+      <label><input type="checkbox" name="athlete_ids" value="{{ athlete.id }}" data-home-team="{{ athlete.home_team_id }}" {% if athlete.home_team_id == default_team_id %}checked{% endif %}> {{ athlete.full_name }} · {{ athlete.home_team.name }}</label>
+      {% else %}
+      <p class="muted">Сначала добавьте игроков.</p>
+      {% endfor %}
+    </div>
+    <p><button type="submit">Создать тренировку</button></p>
+  </form>
+</section>
+<script>
+  (function () {
+    const teamSelect = document.getElementById("session-team");
+    if (!teamSelect) return;
+    teamSelect.addEventListener("change", function () {
+      const teamId = teamSelect.value;
+      document.querySelectorAll("input[name='athlete_ids']").forEach(function (box) {
+        box.checked = box.dataset.homeTeam === teamId;
+      });
+    });
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="muted"><a href="/coaches">← К тренерам</a> · <a href="/">Сводка</a></p>
+<h1>Создать тренера</h1>
+{% if error == "empty" %}<p class="error">Заполните имя, email и пароль.</p>{% endif %}
+{% if error == "email_taken" %}<p class="error">Такой email уже есть.</p>{% endif %}
+<section class="card">
+  <form method="post" action="/coaches">
+    <label>Имя</label>
+    <input name="full_name" required>
+    <label>Email</label>
+    <input name="email" type="email" required>
+    <label>Пароль</label>
+    <input name="password" type="password" required>
+    <label>Команды</label>
+    <div class="checks">
+      {% for team in teams %}
+      <label><input type="checkbox" name="team_ids" value="{{ team.id }}"> {{ team.name }}</label>
+      {% else %}
+      <p class="muted">Сначала создайте команду.</p>
+      {% endfor %}
+    </div>
+    <p><button type="submit">Создать тренера</button></p>
+  </form>
+</section>
+{% endblock %}

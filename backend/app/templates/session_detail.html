@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ session.title }}</h1>
+{% if can_start_rpe_early %}
+<form method="post" action="/sessions/{{ session.id }}/request-rpe">
+  <button type="submit">Запустить опрос раньше</button>
+</form>
+{% endif %}
+{% if saved == "start" %}<p class="ok-msg">Начало тренировки сохранено.</p>{% endif %}
+{% if saved == "duration" %}<p class="ok-msg">Фактическая длительность сохранена. Оценки RPE не менялись.</p>{% endif %}
+{% if saved == "rpe" %}{% if unbound_rpe %}<p class="error">Опрос запущен, но Telegram игрока ещё не привязан. Откройте бота и нажмите Start.</p>{% else %}<p class="ok-msg">Опрос RPE запущен.</p>{% endif %}{% endif %}
+{% if error == "minutes" %}<p class="error">Минуты должны быть от 1 до 300.</p>{% endif %}
+{% if error == "start" %}<p class="error">Укажите дату и время начала.</p>{% endif %}
+{% if error == "future" %}<p class="error">Нельзя запустить опрос до начала тренировки.</p>{% endif %}
+{% if error == "rpe_off" %}<p class="error">Для команды опрос RPE выключен.</p>{% endif %}
+
+<div class="grid session-meta">
+  <section class="card">
+    <h2>Начало</h2>
+    <form method="post" action="/sessions/{{ session.id }}/start" class="inline-form">
+      <input type="datetime-local" name="starts_at" value="{{ start_value }}" required>
+      <button type="submit">Сохранить начало</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Фактическая длительность</h2>
+    <form method="post" action="/sessions/{{ session.id }}/duration" class="inline-form session-duration">
+      <input type="number" name="actual_duration_min" min="1" max="300" value="{{ session.actual_duration_min or session.duration_min }}" required>
+      <button type="submit">Сохранить минуты</button>
+    </form>
+  </section>
+</div>
+
+<div class="session-split">
+  <section class="card session-roster">
+    <h2>Состав</h2>
+    <form method="post" action="/sessions/{{ session.id }}/roster">
+      <div class="checks">
+        {% for athlete in club_athletes %}
+        <label><input type="checkbox" name="athlete_ids" value="{{ athlete.id }}" {% if athlete.id in selected %}checked{% endif %}> {{ athlete.full_name }} · {{ athlete.home_team.name }}</label>
+        {% else %}
+        <p class="muted">Игроков пока нет.</p>
+        {% endfor %}
+      </div>
+      <p><button type="submit">Обновить состав</button></p>
+    </form>
+  </section>
+  <section class="card session-scores">
+    <h2>Оценки и жалобы</h2>
+    <div class="table-scroll desktop-only">
+      <table class="session-table">
+        <tr>
+          <th>Игрок</th>
+          <th>Команда</th>
+          <th class="col-minutes">Минуты</th>
+          <th>RPE</th>
+          <th>Нагрузка</th>
+          <th>Боль</th>
+          <th>Статус</th>
+        </tr>
+        {% for p in session.participants %}
+        <tr>
+          <td><a href="/athletes/{{ p.athlete_id }}">{{ p.athlete.full_name }}</a></td>
+          <td>{{ p.athlete.home_team.name }}</td>
+          <td class="col-minutes">
+            <form method="post" action="/sessions/{{ session.id }}/participants/{{ p.athlete_id }}/minutes" class="inline-form session-minutes">
+              <input type="number" name="duration_min" min="1" max="300" value="{{ p.duration_min or session.actual_duration_min or session.duration_min }}" required>
+              <button type="submit">OK</button>
+            </form>
+          </td>
+          <td>{% if p.rpe is not none %}<span class="badge {% if p.rpe >= 7 %}high{% elif p.rpe >= 4 %}watch{% else %}ok{% endif %}" title="{{ foster[p.rpe] }}">{{ p.rpe }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td><span class="val">{{ (p.duration_min or session.actual_duration_min or session.duration_min) * p.rpe if p.rpe is not none else "—" }}</span></td>
+          <td>{% if p.pain_flag %}<span class="badge high">{{ p.pain_note or "да" }}</span>{% else %}<span class="badge ok">нет</span>{% endif %}</td>
+          <td>
+            {% if p.status == "submitted" %}<span class="badge ok">сдал</span>
+            {% elif p.status == "missed" %}<span class="badge high">не сдал</span>
+            {% else %}<span class="badge watch">нет ответа</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="muted">В составе пока никого нет.</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+    <div class="mobile-cards mobile-only">
+      {% for p in session.participants %}
+      <article class="mobile-card">
+        <a href="/athletes/{{ p.athlete_id }}"><strong>{{ p.athlete.full_name }}</strong></a>
+        <div class="muted">{{ p.athlete.home_team.name }}</div>
+        <div class="mobile-card-row">
+          <span>RPE {% if p.rpe is not none %}<span class="badge {% if p.rpe >= 7 %}high{% elif p.rpe >= 4 %}watch{% else %}ok{% endif %}">{{ p.rpe }}</span>{% else %}—{% endif %}</span>
+          <span>Нагрузка <span class="val">{{ (p.duration_min or session.actual_duration_min or session.duration_min) * p.rpe if p.rpe is not none else "—" }}</span></span>
+        </div>
+        <div class="mobile-card-row">
+          {% if p.pain_flag %}<span class="badge high">{{ p.pain_note or "да" }}</span>{% else %}<span class="badge ok">нет боли</span>{% endif %}
+          {% if p.status == "submitted" %}<span class="badge ok">сдал</span>
+          {% elif p.status == "missed" %}<span class="badge high">не сдал</span>
+          {% else %}<span class="badge watch">нет ответа</span>
+          {% endif %}
+        </div>
+        <form method="post" action="/sessions/{{ session.id }}/participants/{{ p.athlete_id }}/minutes" class="inline-form session-minutes">
+          <input type="number" name="duration_min" min="1" max="300" value="{{ p.duration_min or session.actual_duration_min or session.duration_min }}" required>
+          <button type="submit">OK</button>
+        </form>
+      </article>
+      {% else %}
+      <p class="muted">В составе пока никого нет.</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<form method="post" action="/sessions/{{ session.id }}/delete" class="session-delete" onsubmit="return confirm('Удалить тренировку?');">
+  <button class="secondary" type="submit">Удалить тренировку</button>
+</form>
+{% endblock %}

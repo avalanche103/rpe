@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Команды</h1>
+{% if saved %}<p class="ok-msg">Анкеты команды сохранены.</p>{% endif %}
+<div class="actions home-actions">
+  <a class="btn" href="/teams/new">Создать команду</a>
+</div>
+<section class="card">
+  <div class="table-scroll desktop-only">
+    <table class="teams-table">
+      <tr><th>Команда</th><th>Тренеры</th><th>Игроки</th><th>Анкеты</th></tr>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.team.name }}</td>
+        <td>{{ row.coaches | map(attribute="full_name") | join(", ") or "—" }}</td>
+        <td>{{ row.players }}</td>
+        <td>
+          <form method="post" action="/teams/{{ row.team.id }}/surveys" class="team-surveys">
+            <label class="inline-check"><input type="checkbox" name="morning_enabled" value="1" {% if row.morning_enabled %}checked{% endif %}> Wellness</label>
+            <label class="inline-check"><input type="checkbox" name="rpe_enabled" value="1" {% if row.rpe_enabled %}checked{% endif %}> RPE</label>
+            <button class="compact" type="submit">Сохранить</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">Команд пока нет.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  <div class="mobile-cards mobile-only">
+    {% for row in rows %}
+    <article class="mobile-card">
+      <strong>{{ row.team.name }}</strong>
+      <div class="muted">{{ row.coaches | map(attribute="full_name") | join(", ") or "—" }} · {{ row.players }} игроков</div>
+      <form method="post" action="/teams/{{ row.team.id }}/surveys" class="team-surveys">
+        <label class="inline-check"><input type="checkbox" name="morning_enabled" value="1" {% if row.morning_enabled %}checked{% endif %}> Wellness</label>
+        <label class="inline-check"><input type="checkbox" name="rpe_enabled" value="1" {% if row.rpe_enabled %}checked{% endif %}> RPE</label>
+        <button class="compact" type="submit">Сохранить</button>
+      </form>
+    </article>
+    {% else %}
+    <p class="muted">Команд пока нет.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

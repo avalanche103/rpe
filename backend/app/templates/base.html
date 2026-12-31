@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Roboto+Condensed:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  {% if user %}
+  <header class="app">
+    <a class="brand" href="/">
+      <img src="/static/arsenal-dzerzhinsk-dark.png" alt="PFC Arsenal Dzerzhinsk">
+      <span class="brand-text">
+        <strong>PFC Arsenal Dzerzhinsk</strong>
+      </span>
+    </a>
+    <nav>
+      <a href="/">Сводка</a>
+      <a href="/athletes">Игроки</a>
+      <a href="/sessions">Занятия</a>
+      <a href="/questionnaires">Анкеты</a>
+      {% if user.role == "club_admin" %}
+      <a href="/teams">Команды</a>
+      <a href="/coaches">Тренеры</a>
+      {% endif %}
+    </nav>
+    <form method="post" action="/logout">
+      <span>{{ user.full_name }}</span>
+      <button type="submit">Выйти</button>
+    </form>
+  </header>
+  {% endif %}
+  <main class="wrap">
+    {% block content %}{% endblock %}
+  </main>
+  <script src="/static/datetime-picker.js"></script>
+</body>
+</html>

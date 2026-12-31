@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="muted"><a href="/coaches">← К списку тренеров</a> · <a href="/">Сводка</a></p>
+<div class="card-head">
+  <div>
+    <h1>{{ coach.full_name }}</h1>
+    <p class="muted">
+      {% if coach.role == "club_admin" %}админ{% else %}тренер{% endif %}
+      · {{ coach.email }}
+      {% if not coach.is_active %} · ожидает подтверждения{% endif %}
+    </p>
+  </div>
+  <div>
+    {% if not coach.is_active %}
+    <span class="badge watch">ожидает</span>
+    {% else %}
+    <span class="badge ok">активен</span>
+    {% endif %}
+  </div>
+</div>
+{% if saved == "approved" %}<p class="ok-msg">Доступ подтверждён, команды привязаны.</p>{% endif %}
+{% if saved == "teams" %}<p class="ok-msg">Команды сохранены.</p>{% endif %}
+{% if saved == "password" %}<p class="ok-msg">Пароль обновлён.</p>{% endif %}
+{% if error == "password" %}<p class="error">Введите новый пароль.</p>{% endif %}
+
+{% if coach.role != "club_admin" %}
+<section class="card">
+  <h2>Команды</h2>
+  {% if not coach.is_active %}
+  <form method="post" action="/coaches/{{ coach.id }}/approve">
+    <div class="checks">
+      {% for team in teams %}
+      <label><input type="checkbox" name="team_ids" value="{{ team.id }}"> {{ team.name }}</label>
+      {% else %}
+      <p class="muted">Сначала создайте команду.</p>
+      {% endfor %}
+    </div>
+    <p><button type="submit">Подтвердить доступ</button></p>
+  </form>
+  {% else %}
+  <form method="post" action="/coaches/{{ coach.id }}/teams">
+    <div class="checks">
+      {% for team in teams %}
+      <label><input type="checkbox" name="team_ids" value="{{ team.id }}" {% if team.id in team_ids %}checked{% endif %}> {{ team.name }}</label>
+      {% else %}
+      <p class="muted">Команд пока нет.</p>
+      {% endfor %}
+    </div>
+    <p><button type="submit">Сохранить команды</button></p>
+  </form>
+  {% endif %}
+</section>
+{% else %}
+<section class="card">
+  <h2>Команды</h2>
+  <p>все команды</p>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Пароль</h2>
+  <form method="post" action="/coaches/{{ coach.id }}/password" class="inline-form">
+    <input name="password" type="password" placeholder="Новый пароль" required>
+    <button type="submit">Сменить пароль</button>
+  </form>
+</section>
+{% endblock %}

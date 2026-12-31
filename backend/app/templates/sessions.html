@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Занятия</h1>
+{% if deleted %}<p class="ok-msg">Тренировка удалена.</p>{% endif %}
+<div class="actions home-actions">
+  <a class="btn" href="/sessions/new">Создать тренировку</a>
+</div>
+<section class="card">
+  <div class="table-scroll desktop-only">
+    <table>
+      <tr><th>Занятие</th><th>Команда</th><th>Начало</th><th>Статус</th><th>Ответы</th><th></th></tr>
+      {% for session in sessions %}
+      <tr>
+        <td><a href="/sessions/{{ session.id }}">{{ session.title }}</a></td>
+        <td>{{ session.team.name }}</td>
+        <td>{{ session.starts_at.strftime("%d.%m.%Y %H:%M") }}</td>
+        <td>{{ status_labels.get(session.status, session.status) }}</td>
+        <td>{{ session.participants | selectattr("status", "equalto", "submitted") | list | length }}/{{ session.participants|length }}</td>
+        <td>
+          <form method="post" action="/sessions/{{ session.id }}/delete" onsubmit="return confirm('Удалить тренировку?');">
+            <button class="secondary" type="submit">Удалить</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="muted">Занятий пока нет.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  <div class="mobile-cards mobile-only">
+    {% for session in sessions %}
+    <article class="mobile-card">
+      <a href="/sessions/{{ session.id }}"><strong>{{ session.title }}</strong></a>
+      <div class="muted">{{ session.team.name }} · {{ session.starts_at.strftime("%d.%m.%Y %H:%M") }}</div>
+      <div>{{ status_labels.get(session.status, session.status) }} · RPE {{ session.participants | selectattr("status", "equalto", "submitted") | list | length }}/{{ session.participants|length }}</div>
+      <form method="post" action="/sessions/{{ session.id }}/delete" onsubmit="return confirm('Удалить тренировку?');">
+        <button class="secondary" type="submit">Удалить</button>
+      </form>
+    </article>
+    {% else %}
+    <p class="muted">Занятий пока нет.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

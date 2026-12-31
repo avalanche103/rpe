@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="muted"><a href="/teams">← К командам</a> · <a href="/">Сводка</a></p>
+<h1>Создать команду</h1>
+{% if error == "empty_name" %}<p class="error">Название команды не может быть пустым.</p>{% endif %}
+{% if error == "name_taken" %}<p class="error">Команда с таким названием уже есть.</p>{% endif %}
+<section class="card">
+  <form method="post" action="/teams">
+    <label>Название</label>
+    <input name="name" required>
+    <label>Анкеты</label>
+    <div class="checks">
+      <label><input type="checkbox" name="morning_enabled" value="1" checked> Wellness</label>
+      <label><input type="checkbox" name="rpe_enabled" value="1" checked> RPE</label>
+    </div>
+    <label>Тренеры</label>
+    <div class="checks">
+      {% for coach in coaches %}
+      <label><input type="checkbox" name="coach_ids" value="{{ coach.id }}"> {{ coach.full_name }}</label>
+      {% endfor %}
+    </div>
+    <p><button type="submit">Создать команду</button></p>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% macro players_label(n) -%}
+{{ n }} {% if n % 10 == 1 and n % 100 != 11 %}игрок{% elif n % 10 >= 2 and n % 10 <= 4 and (n % 100 < 10 or n % 100 >= 20) %}игрока{% else %}игроков{% endif %}
+{%- endmacro %}
+{% macro cal_event(item) -%}
+<a class="cal-event {{ item.session_type }} {{ item.status }}" href="/sessions/{{ item.id }}">
+  {% if item.avg_rpe is not none %}<span class="cal-rpe {{ item.avg_rpe_level }}">{{ "%.1f"|format(item.avg_rpe) }}</span>{% endif %}
+  <span class="cal-event-top">
+    <span class="cal-time">{{ item.time }}</span>
+    <span class="cal-title">{{ item.title }}</span>
+  </span>
+  <span class="cal-meta muted">{{ players_label(item.players) }}{% if item.rpe_requested and item.players %} · RPE {{ item.submitted }}/{{ item.players }}{% elif item.status == "finished" %} · {{ item.status_label }}{% else %} · {{ item.duration_min }} мин{% endif %}</span>
+</a>
+{%- endmacro %}
+{% block content %}
+<div class="page-head">
+  <h1>Dashboard</h1>
+  <div class="page-date">{{ today }}</div>
+</div>
+<div class="home-toolbar">
+  <div class="actions home-actions">
+    <a class="btn" href="/athletes/new">Создать игрока</a>
+    <a class="btn" href="/sessions/new{% if selected_team %}?team_id={{ selected_team.id }}{% endif %}">Создать тренировку</a>
+    {% if user.role == "club_admin" %}
+    <a class="btn" href="/coaches/new">Создать тренера</a>
+    <a class="btn" href="/teams/new">Создать команду</a>
+    {% endif %}
+  </div>
+  {% if teams|length > 1 %}
+  <form method="get" action="/" class="home-team-form" id="home-team-form">
+    <input type="hidden" name="tab" id="home-tab-field" value="{{ home_tab }}">
+    <label class="sr-only" for="home-team">Команда</label>
+    <select name="team_id" id="home-team" onchange="this.form.submit()">
+      {% for team in teams %}
+      <option value="{{ team.id }}" {% if selected_team and team.id == selected_team.id %}selected{% endif %}>{{ team.name }}</option>
+      {% endfor %}
+    </select>
+  </form>
+  {% endif %}
+</div>
+<div class="home-tabs">
+  <input type="radio" name="home-tab" id="tab-players" {% if home_tab != "calendar" %}checked{% endif %}>
+  <input type="radio" name="home-tab" id="tab-calendar" {% if home_tab == "calendar" %}checked{% endif %}>
+  <div class="home-tab-list">
+    <label for="tab-players">Таблица игроков</label>
+    <label for="tab-calendar">Календарь</label>
+  </div>
+  <section class="card home-tab-panel" id="panel-players">
+    <div class="summary-line">
+      <span>Игроков: {{ roster_count }}</span>
+      {% if show_checkin %}
+      <span class="{% if missing_checkin %}val high{% else %}val ok{% endif %}">Не отметились утром: {{ missing_checkin }}</span>
+      {% endif %}
+    </div>
+    {% if groups %}
+    <div class="table-scroll desktop-only">
+      <table class="metrics-table">
+        <tr>
+          <th>Игрок</th>
+          {% if show_checkin %}<th>Check-in сегодня</th>{% endif %}
+          <th>Сегодня</th>
+          <th>7 дней</th>
+          <th>Хрон. нед.</th>
+          <th>ACWR</th>
+          <th>Монотония</th>
+          <th>Strain</th>
+          <th>Пометки</th>
+        </tr>
+        {% for group in groups %}
+        {% for row in group.rows %}
+        <tr class="{% if row.checkin.required and not row.checkin.submitted %}row-missing{% endif %}">
+          <td>
+            <a href="/athletes/{{ row.obj.id }}">{{ row.obj.full_name }}</a>
+          </td>
+          {% if show_checkin %}
+          <td>
+            {% if not row.checkin.required %}
+            <span class="muted">не используется</span>
+            {% elif row.checkin.submitted %}
+            <div>Сон <span class="val {{ row.checkin.sleep_level }}">{{ row.checkin.sleep or "—" }}</span> · Уст. <span class="val {{ row.checkin.fatigue_level }}">{{ row.checkin.fatigue or "—" }}</span></div>
+            <div class="val {{ row.checkin.pain_level }}">{{ row.checkin.pain_label or "—" }}</div>
+            {% if row.checkin.pain_note %}<div class="val {{ row.checkin.pain_level }}">{{ row.checkin.pain_note }}</div>{% endif %}
+            {% else %}
+            <span class="badge high">Не отметился</span>
+            {% endif %}
+          </td>
+          {% endif %}
+          <td><span class="val">{{ row.metrics.today_load }}</span></td>
+          <td><span class="val">{{ row.metrics.acute }}</span></td>
+          <td><span class="val">{{ row.metrics.chronic }}</span></td>
+          <td>
+            {% if row.metrics.acwr_ready %}
+            <span class="badge {{ row.metrics.acwr_level }}">{{ "%.2f"|format(row.metrics.acwr) }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {% if row.metrics.monotony_ready and row.metrics.monotony_uniform %}
+            <span class="badge high">макс.</span>
+            {% elif row.metrics.monotony_ready %}
+            <span class="badge {{ row.metrics.monotony_level }}">{{ "%.2f"|format(row.metrics.monotony) }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {% if row.metrics.strain_ready %}
+            <span class="val {{ row.metrics.strain_level }}">{{ row.metrics.strain }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {% if row.marks %}
+              {% for mark in row.marks %}
+              <span class="badge {{ mark.level }}">{{ mark.text }}</span>
+              {% endfor %}
+            {% else %}
+              <span class="badge ok">норма</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        {% endfor %}
+      </table>
+    </div>
+    <div class="player-cards mobile-only">
+      {% for group in groups %}
+      {% for row in group.rows %}
+      <a class="player-card{% if row.checkin.required and not row.checkin.submitted %} row-missing{% endif %}" href="/athletes/{{ row.obj.id }}">
+        <strong>{{ row.obj.full_name }}</strong>
+        <div class="player-card-metrics">
+          <span>Сегодня <b class="val">{{ row.metrics.today_load }}</b></span>
+          <span>7 дней <b class="val">{{ row.metrics.acute }}</b></span>
+          <span>ACWR
+            {% if row.metrics.acwr_ready %}
+            <b class="badge {{ row.metrics.acwr_level }}">{{ "%.2f"|format(row.metrics.acwr) }}</b>
+            {% else %}—{% endif %}
+          </span>
+        </div>
+        {% if show_checkin %}
+        <div class="player-card-checkin">
+          {% if not row.checkin.required %}
+          <span class="muted">не используется</span>
+          {% elif row.checkin.submitted %}
+          Сон <span class="val {{ row.checkin.sleep_level }}">{{ row.checkin.sleep or "—" }}</span>
+          · Уст. <span class="val {{ row.checkin.fatigue_level }}">{{ row.checkin.fatigue or "—" }}</span>
+          · <span class="val {{ row.checkin.pain_level }}">{{ row.checkin.pain_label or "—" }}</span>
+          {% else %}
+          <span class="badge high">Не отметился</span>
+          {% endif %}
+        </div>
+        {% endif %}
+        <div class="player-card-marks">
+          {% if row.marks %}
+            {% for mark in row.marks %}
+            <span class="badge {{ mark.level }}">{{ mark.text }}</span>
+            {% endfor %}
+          {% else %}
+            <span class="badge ok">норма</span>
+          {% endif %}
+        </div>
+      </a>
+      {% endfor %}
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted">В команде пока нет игроков.</p>
+    {% endif %}
+  </section>
+  <section class="card home-tab-panel" id="panel-calendar">
+    {% for week in calendar.weeks %}
+    <div class="cal-week">
+      <div class="cal-week-head">{{ week.title }} · {{ week.range }}</div>
+      <div class="cal-scroll desktop-only">
+        <div class="cal-grid">
+          {% for day in week.days %}
+          <div class="cal-day{% if day.is_today %} is-today{% endif %}{% if day.is_weekend %} is-weekend{% endif %}">
+            <div class="cal-day-head">
+              <span>{{ day.weekday }}</span>
+              <strong>{{ day.day_num }} <span class="cal-month">{{ day.month }}</span></strong>
+              {% if selected_team %}
+              <a class="cal-add" href="/sessions/new?date={{ day.date_iso }}&team_id={{ selected_team.id }}" title="Создать тренировку" aria-label="Создать тренировку на {{ day.day_num }} {{ day.month }}">+</a>
+              {% endif %}
+            </div>
+            {% if day.sessions %}
+            <div class="cal-events">
+              {% for item in day.sessions %}
+              {{ cal_event(item) }}
+              {% endfor %}
+            </div>
+            {% else %}
+            <div class="cal-empty muted">нет занятий</div>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="cal-agenda mobile-only">
+        {% for day in week.days %}
+        <div class="cal-agenda-day{% if day.is_today %} is-today{% endif %}{% if day.is_weekend %} is-weekend{% endif %}">
+          <div class="cal-agenda-head">
+            <strong>{{ day.weekday }} {{ day.day_num }} {{ day.month }}</strong>
+            {% if selected_team %}
+            <a class="cal-add" href="/sessions/new?date={{ day.date_iso }}&team_id={{ selected_team.id }}" title="Создать тренировку" aria-label="Создать тренировку на {{ day.day_num }} {{ day.month }}">+</a>
+            {% endif %}
+          </div>
+          {% if day.sessions %}
+          <div class="cal-events">
+            {% for item in day.sessions %}
+            {{ cal_event(item) }}
+            {% endfor %}
+          </div>
+          {% else %}
+          <div class="cal-empty muted">нет занятий</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+</div>
+<script>
+  (function () {
+    const form = document.getElementById("home-team-form");
+    const tabField = document.getElementById("home-tab-field");
+    const calendarTab = document.getElementById("tab-calendar");
+    if (!form || !tabField || !calendarTab) return;
+    form.addEventListener("submit", function () {
+      tabField.value = calendarTab.checked ? "calendar" : "players";
+    });
+  })();
+</script>
+{% endblock %}

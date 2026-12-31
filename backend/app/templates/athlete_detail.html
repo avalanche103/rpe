@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="muted"><a href="/athletes">← К списку игроков</a> · <a href="/">Сводка</a></p>
+<div class="card-head">
+  <div>
+    <h1>{{ athlete.full_name }}</h1>
+    <p class="muted">
+      {{ athlete.home_team.name }}
+      · Telegram: {{ athlete.telegram_username or "нет логина" }}
+      · {{ bind_label }}
+      {% if not athlete.is_active %} · снят с состава{% endif %}
+    </p>
+  </div>
+  <div>
+    {% for mark in marks %}
+    <span class="badge {{ mark.level }}">{{ mark.text }}</span>
+    {% endfor %}
+  </div>
+</div>
+{% if saved %}<p class="ok-msg">Сохранено.</p>{% endif %}
+{% if error == "empty_name" %}<p class="error">Имя не может быть пустым.</p>{% endif %}
+{% if error == "username_taken" %}<p class="error">Такой Telegram-логин уже есть в клубе.</p>{% endif %}
+{% if error == "session" %}<p class="error">Нельзя править это занятие.</p>{% endif %}
+{% if error == "minutes" %}<p class="error">Минуты должны быть от 1 до 300.</p>{% endif %}
+{% if error == "rpe" %}<p class="error">RPE должен быть от 0 до 10.</p>{% endif %}
+{% if flag %}<p class="flag">{{ flag.text }}</p>{% endif %}
+
+<section class="card">
+  <h2>Сегодня, {{ today }}</h2>
+  <div class="grid">
+    <div>
+      <h3>Wellness</h3>
+      {% if not morning_required %}
+      <p class="muted">Для команды не используется.</p>
+      {% elif today_checkin.submitted %}
+      <p>Сон <span class="val {{ today_checkin.sleep_level }}">{{ today_checkin.sleep or "—" }}</span> · Усталость <span class="val {{ today_checkin.fatigue_level }}">{{ today_checkin.fatigue or "—" }}</span></p>
+      <p class="val {{ today_checkin.pain_level }}">{{ today_checkin.pain_label or "—" }}</p>
+      {% if today_checkin.pain_note %}<p class="val {{ today_checkin.pain_level }}">{{ today_checkin.pain_note }}</p>{% endif %}
+      {% else %}
+      <p><span class="badge high">Не отметился</span></p>
+      {% endif %}
+    </div>
+    <div>
+      <h3>Нагрузка сегодня</h3>
+      <p class="val">{{ metrics.today_load }}</p>
+      <p class="{% if missing_rpe %}val high{% else %}val ok{% endif %}">Несданных RPE: {{ missing_rpe }}</p>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Показатели нагрузки</h2>
+  <div class="metric-grid">
+    <div><span class="muted">Сегодня</span><strong class="val">{{ metrics.today_load }}</strong></div>
+    <div><span class="muted">7 дней</span><strong class="val">{{ metrics.acute }}</strong></div>
+    <div><span class="muted">Календарная неделя</span><strong class="val">{{ week_load }}</strong></div>
+    <div><span class="muted">28 дней</span><strong class="val">{{ period_load }}</strong></div>
+    <div><span class="muted">Хрон. нед.</span><strong class="val">{{ metrics.chronic }}</strong></div>
+    <div>
+      <span class="muted">ACWR</span>
+      <strong>
+        {% if metrics.acwr_ready %}
+        <span class="badge {{ metrics.acwr_level }}">{{ "%.2f"|format(metrics.acwr) }}</span>
+        {% else %}—{% endif %}
+      </strong>
+    </div>
+    <div>
+      <span class="muted">Монотония</span>
+      <strong>
+        {% if metrics.monotony_ready and metrics.monotony_uniform %}
+        <span class="badge high">макс.</span>
+        {% elif metrics.monotony_ready %}
+        <span class="badge {{ metrics.monotony_level }}">{{ "%.2f"|format(metrics.monotony) }}</span>
+        {% else %}—{% endif %}
+      </strong>
+    </div>
+    <div>
+      <span class="muted">Strain</span>
+      <strong>
+        {% if metrics.strain_ready %}
+        <span class="val {{ metrics.strain_level }}">{{ metrics.strain }}</span>
+        {% else %}—{% endif %}
+      </strong>
+    </div>
+  </div>
+  <p class="muted">Разбивка по командам занятий:
+    {% if by_team %}
+      {% for name, value in by_team.items() %}{{ name }} — {{ value }}{% if not loop.last %}; {% endif %}{% endfor %}
+    {% else %}
+      занятий за 28 дней нет
+    {% endif %}
+  </p>
+</section>
+
+<section class="card">
+  <h2>Статистика по дням</h2>
+  <div class="table-scroll">
+    <table class="metrics-table">
+      <tr>
+        <th>Дата</th>
+        <th>Сегодня</th>
+        <th>7 дней</th>
+        <th>Хрон. нед.</th>
+        <th>ACWR</th>
+        <th>Монотония</th>
+        <th>Strain</th>
+      </tr>
+      {% for row in daily_rows %}
+      <tr>
+        <td>{{ row.date }}</td>
+        <td>
+          <span class="val">{{ row.load }}</span>
+          <div class="bar"><span style="width: {{ [row.load / 8, 100] | min }}%"></span></div>
+        </td>
+        <td><span class="val">{{ row.acute }}</span></td>
+        <td><span class="val">{{ row.chronic }}</span></td>
+        <td>
+          {% if row.acwr is not none %}
+          <span class="badge {{ row.acwr_level }}">{{ "%.2f"|format(row.acwr) }}</span>
+          {% else %}—{% endif %}
+        </td>
+        <td>
+          {% if row.monotony_uniform %}
+          <span class="badge high">макс.</span>
+          {% elif row.monotony is not none %}
+          <span class="badge {{ row.monotony_level }}">{{ "%.2f"|format(row.monotony) }}</span>
+          {% else %}—{% endif %}
+        </td>
+        <td>
+          {% if row.strain is not none %}
+          <span class="val {{ row.strain_level }}">{{ row.strain }}</span>
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Занятия за 28 дней</h2>
+  {% if loads %}
+  <div class="table-scroll desktop-only">
+    <table>
+      <tr>
+        <th>Дата</th><th>Занятие</th><th>Команда</th><th>Тип</th><th>Минуты</th><th>RPE</th><th>Нагрузка</th><th>Боль</th><th>Статус</th><th>Правка</th>
+      </tr>
+      {% for item in loads %}
+      <tr>
+        <td>{{ item.date }}</td>
+        <td><a href="/sessions/{{ item.session_id }}">{{ item.title }}</a></td>
+        <td>{{ item.team }}</td>
+        <td>{{ item.session_type_label }}</td>
+        <td>{{ item.minutes }}</td>
+        <td>{% if item.rpe is not none %}<span class="val {{ item.rpe_level }}">{{ item.rpe }} · {{ foster[item.rpe] }}</span>{% else %}—{% endif %}</td>
+        <td><span class="val">{{ item.load if item.load is not none else "—" }}</span></td>
+        <td class="{% if item.pain_flag %}val high{% else %}val ok{% endif %}">{{ item.pain_note or ("да" if item.pain_flag else "нет") }}</td>
+        <td>{{ item.status_label }}</td>
+        <td>
+          <form method="post" action="/athletes/{{ athlete.id }}/sessions/{{ item.session_id }}" class="session-edit">
+            <input name="duration_min" type="number" min="1" max="300" value="{{ item.minutes }}" title="Минуты">
+            <input name="rpe" type="number" min="0" max="10" value="{{ item.rpe if item.rpe is not none else '' }}" placeholder="RPE" title="RPE">
+            <label class="inline-check"><input type="checkbox" name="pain_flag" {% if item.pain_flag %}checked{% endif %}> боль</label>
+            <input name="pain_note" value="{{ item.pain_note or '' }}" placeholder="Заметка">
+            <button type="submit">Сохранить</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  <div class="mobile-cards mobile-only">
+    {% for item in loads %}
+    <article class="mobile-card">
+      <div class="muted">{{ item.date }} · {{ item.team }} · {{ item.session_type_label }}</div>
+      <a href="/sessions/{{ item.session_id }}"><strong>{{ item.title }}</strong></a>
+      <div class="mobile-card-row">
+        <span>{{ item.minutes }} мин</span>
+        <span>RPE {% if item.rpe is not none %}<span class="val {{ item.rpe_level }}">{{ item.rpe }}</span>{% else %}—{% endif %}</span>
+        <span>Нагрузка <span class="val">{{ item.load if item.load is not none else "—" }}</span></span>
+      </div>
+      <div class="{% if item.pain_flag %}val high{% else %}val ok{% endif %}">{{ item.pain_note or ("боль" if item.pain_flag else "без боли") }} · {{ item.status_label }}</div>
+      <form method="post" action="/athletes/{{ athlete.id }}/sessions/{{ item.session_id }}" class="session-edit">
+        <input name="duration_min" type="number" min="1" max="300" value="{{ item.minutes }}" title="Минуты">
+        <input name="rpe" type="number" min="0" max="10" value="{{ item.rpe if item.rpe is not none else '' }}" placeholder="RPE" title="RPE">
+        <label class="inline-check"><input type="checkbox" name="pain_flag" {% if item.pain_flag %}checked{% endif %}> боль</label>
+        <input name="pain_note" value="{{ item.pain_note or '' }}" placeholder="Заметка">
+        <button type="submit">Сохранить</button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">За последние 28 дней занятий нет.</p>
+  {% endif %}
+</section>
+
+{% if morning_required or wellness %}
+<section class="card">
+  <h2>Wellness</h2>
+  {% if wellness %}
+  <div class="table-scroll desktop-only">
+    <table>
+      <tr><th>Дата</th><th>Сон</th><th>Усталость</th><th>Боль / дискомфорт</th><th>Уточнение</th><th>Дополнительно</th></tr>
+      {% for row in wellness %}
+      <tr>
+        <td>{{ row.date }}</td>
+        <td><span class="val {{ row.sleep_level }}">{{ row.answers.get("sleep", "—") }}</span></td>
+        <td><span class="val {{ row.fatigue_level }}">{{ row.answers.get("fatigue", "—") }}</span></td>
+        <td><span class="val {{ row.pain_level }}">{{ row.pain_label or "—" }}</span></td>
+        <td>{{ row.answers.get("pain_note", "—") }}</td>
+        <td>
+          {% if row.extras %}
+            {% for key, value in row.extras.items() %}{{ key }}: {{ value }}{% if not loop.last %}; {% endif %}{% endfor %}
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  <div class="mobile-cards mobile-only">
+    {% for row in wellness %}
+    <article class="mobile-card">
+      <strong>{{ row.date }}</strong>
+      <div>Сон <span class="val {{ row.sleep_level }}">{{ row.answers.get("sleep", "—") }}</span> · Усталость <span class="val {{ row.fatigue_level }}">{{ row.answers.get("fatigue", "—") }}</span></div>
+      <div class="val {{ row.pain_level }}">{{ row.pain_label or "—" }}</div>
+      {% if row.answers.get("pain_note") %}<div>{{ row.answers.get("pain_note") }}</div>{% endif %}
+      {% if row.extras %}
+      <div class="muted">{% for key, value in row.extras.items() %}{{ key }}: {{ value }}{% if not loop.last %}; {% endif %}{% endfor %}</div>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">Ответов пока нет.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Профиль и Telegram</h2>
+  {% if invite_link %}
+  <div class="invite-box">
+    <p>Ссылка-приглашение:</p>
+    <p><code>{{ invite_link }}</code></p>
+    {% if invite_token and invite_link == invite_token %}
+    <p class="muted">Имя бота ещё не задано, передайте игроку токен.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+  <form method="post" action="/athletes/{{ athlete.id }}">
+    <div class="grid">
+      <div>
+        <label>Имя</label>
+        <input name="full_name" value="{{ athlete.full_name }}" required>
+      </div>
+      <div>
+        <label>Домашняя команда</label>
+        <select name="home_team_id">
+          {% for team in teams %}
+          <option value="{{ team.id }}" {% if team.id == athlete.home_team_id %}selected{% endif %}>{{ team.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <label>Telegram-логин</label>
+    <input name="telegram_username" value="{{ athlete.telegram_username or '' }}" {% if athlete.telegram_id %}readonly{% endif %}>
+    {% if athlete.telegram_id %}
+    <p class="muted">Логин закреплён после привязки. Чтобы сменить его, сначала отвяжите Telegram.</p>
+    {% endif %}
+    <label class="inline-check"><input type="checkbox" name="is_active" {% if athlete.is_active %}checked{% endif %}> В составе клуба</label>
+    <p><button type="submit">Сохранить профиль</button></p>
+  </form>
+  <div class="actions">
+    {% if athlete.bind_status != "bound" %}
+    <form method="post" action="/athletes/{{ athlete.id }}/invite">
+      <button class="secondary" type="submit">Выдать приглашение</button>
+    </form>
+    {% endif %}
+    {% if athlete.telegram_id %}
+    <form method="post" action="/athletes/{{ athlete.id }}/unbind">
+      <button class="secondary" type="submit">Отвязать Telegram</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

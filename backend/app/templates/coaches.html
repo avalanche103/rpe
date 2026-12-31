@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Тренеры</h1>
+<div class="actions home-actions">
+  <a class="btn" href="/coaches/new">Создать тренера</a>
+</div>
+<section class="card">
+  <div class="table-scroll desktop-only">
+    <table>
+      <tr><th>ФИО</th><th>Роль</th><th>Команды</th><th>Статус</th></tr>
+      {% for row in rows %}
+      <tr>
+        <td><a href="/coaches/{{ row.coach.id }}">{{ row.coach.full_name }}</a></td>
+        <td>{% if row.coach.role == "club_admin" %}админ{% else %}тренер{% endif %}</td>
+        <td>
+          {% if row.coach.role == "club_admin" %}все команды
+          {% else %}{{ row.teams | join(", ") or "—" }}
+          {% endif %}
+        </td>
+        <td>
+          {% if not row.coach.is_active %}
+          <span class="badge watch">ожидает</span>
+          {% else %}
+          <span class="badge ok">активен</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">Тренеров пока нет.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  <div class="mobile-cards mobile-only">
+    {% for row in rows %}
+    <article class="mobile-card">
+      <a href="/coaches/{{ row.coach.id }}"><strong>{{ row.coach.full_name }}</strong></a>
+      <div class="muted">{% if row.coach.role == "club_admin" %}админ · все команды{% else %}тренер · {{ row.teams | join(", ") or "—" }}{% endif %}</div>
+      {% if not row.coach.is_active %}
+      <span class="badge watch">ожидает</span>
+      {% else %}
+      <span class="badge ok">активен</span>
+      {% endif %}
+    </article>
+    {% else %}
+    <p class="muted">Тренеров пока нет.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
