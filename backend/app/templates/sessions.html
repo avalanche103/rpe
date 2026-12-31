@@ -2,6 +2,7 @@
 {% block content %}
 <h1>Занятия</h1>
 {% if deleted %}<p class="ok-msg">Тренировка удалена.</p>{% endif %}
+{% if saved == "title" %}<p class="ok-msg">Название занятия сохранено.</p>{% endif %}
 {% if can_create %}
 <div class="actions home-actions">
   <a class="btn" href="/sessions/new">Создать тренировку</a>
@@ -11,7 +12,7 @@
 {% endif %}
 <section class="card">
   <div class="table-scroll desktop-only">
-    <table>
+    <table class="sessions-table list-table">
       <tr><th>Занятие</th><th>Команда</th><th>Начало</th><th>Статус</th><th>Ответы</th><th></th></tr>
       {% for session in sessions %}
       <tr>
@@ -23,7 +24,7 @@
         <td>
           {% if can_write %}
           <form method="post" action="/sessions/{{ session.id }}/delete" onsubmit="return confirm('Удалить тренировку?');">
-            <button class="secondary" type="submit">Удалить</button>
+            <button class="secondary compact" type="submit">Удалить</button>
           </form>
           {% endif %}
         </td>
@@ -41,7 +42,7 @@
       <div>{{ status_labels.get(session.status, session.status) }} · RPE {{ session.participants | selectattr("status", "equalto", "submitted") | list | length }}/{{ session.participants|length }}</div>
       {% if can_write %}
       <form method="post" action="/sessions/{{ session.id }}/delete" onsubmit="return confirm('Удалить тренировку?');">
-        <button class="secondary" type="submit">Удалить</button>
+        <button class="secondary compact" type="submit">Удалить</button>
       </form>
       {% endif %}
     </article>

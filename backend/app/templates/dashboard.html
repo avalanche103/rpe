@@ -20,7 +20,7 @@
 <div class="home-toolbar">
   <div class="actions home-actions">
     {% if can_create %}
-    <a class="btn" href="/athletes/new">Создать игрока</a>
+    <a class="btn" href="/athletes/new{% if selected_team %}?team_id={{ selected_team.id }}{% endif %}">Создать игрока</a>
     <a class="btn" href="/sessions/new{% if selected_team %}?team_id={{ selected_team.id }}{% endif %}">Создать тренировку</a>
     {% endif %}
     {% if can_manage_staff %}

@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
@@ -10,6 +11,7 @@ from app.config import get_settings
 from app.db import SessionLocal, ensure_schema
 from app.models import Club
 from app.seed import seed
+from app.services.backup import run_scheduled_backup
 from app.services.jobs import enqueue_due_jobs
 from app.services.questionnaires import ensure_system_questionnaires
 from app.web import router as web_router
@@ -41,6 +43,12 @@ async def lifespan(_app: FastAPI):
     finally:
         db.close()
     scheduler.add_job(_tick, "interval", seconds=30, id="rpe-jobs", replace_existing=True)
+    scheduler.add_job(
+        run_scheduled_backup,
+        CronTrigger(hour=2, minute=15, timezone=get_settings().default_timezone),
+        id="rpe-backup",
+        replace_existing=True,
+    )
     scheduler.start()
     yield
     scheduler.shutdown(wait=False)

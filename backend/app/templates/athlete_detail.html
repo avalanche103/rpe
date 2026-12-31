@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<p class="muted"><a href="/athletes">← К списку игроков</a> · <a href="/">Сводка</a></p>
+<p class="muted"><a href="/athletes?team_id={{ athlete.home_team_id }}">← К списку игроков</a> · <a href="/">Сводка</a></p>
 <div class="card-head">
   <div>
     <h1>{{ athlete.full_name }}</h1>

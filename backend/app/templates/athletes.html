@@ -3,7 +3,7 @@
 <h1>Игроки клуба</h1>
 {% if can_create %}
 <div class="actions home-actions">
-  <a class="btn" href="/athletes/new">Создать игрока</a>
+  <a class="btn" id="create-athlete" href="/athletes/new{% if selected_team_id %}?team_id={{ selected_team_id }}{% endif %}">Создать игрока</a>
 </div>
 {% elif can_write %}
 <p class="muted">{% if can_manage_staff %}Сначала создайте команду.{% else %}Администратор ещё не привязал вас к команде.{% endif %}</p>
@@ -18,44 +18,48 @@
   <p class="muted">Если имя бота ещё не задано, передайте игроку токен: {{ request.query_params.get("invite") }}</p>
 </div>
 {% endif %}
-<section class="card">
-  <div class="table-scroll desktop-only">
-    <table class="athletes-table">
-      <tr><th>Игрок</th><th>Команда</th><th>Telegram</th><th>Статус</th><th></th></tr>
-      {% for athlete in athletes %}
-      <tr>
-        <td><a href="/athletes/{{ athlete.id }}">{{ athlete.full_name }}</a></td>
-        <td>{{ athlete.home_team.name }}</td>
-        <td>{{ athlete.telegram_username or "нет логина" }}</td>
-        <td>{{ bind_labels.get(athlete.bind_status, athlete.bind_status) }}</td>
-        <td>
-          {% if can_write and athlete.bind_status != "bound" %}
-          <form method="post" action="/athletes/{{ athlete.id }}/invite">
-            <button class="secondary compact" type="submit">Приглашение</button>
-          </form>
-          {% endif %}
-        </td>
-      </tr>
-      {% else %}
-      <tr><td colspan="5" class="muted">Игроков пока нет.</td></tr>
-      {% endfor %}
-    </table>
-  </div>
-  <div class="mobile-cards mobile-only">
-    {% for athlete in athletes %}
-    <article class="mobile-card">
-      <a href="/athletes/{{ athlete.id }}"><strong>{{ athlete.full_name }}</strong></a>
-      <div class="muted">{{ athlete.home_team.name }} · {{ athlete.telegram_username or "нет логина" }}</div>
-      <div>{{ bind_labels.get(athlete.bind_status, athlete.bind_status) }}</div>
-      {% if can_write and athlete.bind_status != "bound" %}
-      <form method="post" action="/athletes/{{ athlete.id }}/invite">
-        <button class="secondary compact" type="submit">Приглашение</button>
-      </form>
-      {% endif %}
-    </article>
-    {% else %}
-    <p class="muted">Игроков пока нет.</p>
+{% if groups|length > 1 %}
+<div class="home-tabs entity-tabs">
+  {% for group in groups %}
+  <input type="radio" name="athlete-team-tab" id="tab-team-{{ group.team.id }}" {% if group.team.id == selected_team_id %}checked{% endif %}>
+  {% endfor %}
+  <div class="home-tab-list">
+    {% for group in groups %}
+    <label for="tab-team-{{ group.team.id }}">{{ group.team.name }}</label>
     {% endfor %}
   </div>
+  {% for group in groups %}
+  <section class="card home-tab-panel" id="panel-team-{{ group.team.id }}">
+    {% include "athletes_table.html" %}
+  </section>
+  {% endfor %}
+</div>
+<style>
+{% for group in groups %}
+#tab-team-{{ group.team.id }}:checked ~ .home-tab-list label[for="tab-team-{{ group.team.id }}"] {
+  background: #ffffff;
+  color: var(--accent);
+  box-shadow: inset 0 3px 0 var(--accent);
+}
+#tab-team-{{ group.team.id }}:checked ~ #panel-team-{{ group.team.id }} { display: block; }
+{% endfor %}
+</style>
+<script>
+  (function () {
+    const create = document.getElementById("create-athlete");
+    document.querySelectorAll('input[name="athlete-team-tab"]').forEach(function (input) {
+      input.addEventListener("change", function () {
+        const teamId = input.id.replace("tab-team-", "");
+        if (create) create.href = "/athletes/new?team_id=" + teamId;
+        history.replaceState(null, "", "/athletes?team_id=" + teamId);
+      });
+    });
+  })();
+</script>
+{% else %}
+<section class="card">
+  {% set group = groups[0] if groups else none %}
+  {% include "athletes_table.html" %}
 </section>
+{% endif %}
 {% endblock %}

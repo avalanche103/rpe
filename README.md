@@ -42,6 +42,10 @@ $env:PYTHONPATH = "h:\RPE\backend;h:\RPE"
 .\.venv\Scripts\python.exe -m pytest
 ```
 
+## Бэкап
+
+Копии базы хранятся 14 дней. Админ открывает `/backups`. Прод-копии на этот ПК каждый день в 11:00: `scripts/pull-prod-backups.ps1`. Подробнее в [`deploy/gcp/README.md`](deploy/gcp/README.md).
+
 ## Прод
 
 Google Cloud `e2-micro`, static IP, HTTPS по IP без домена. См. [`deploy/gcp/README.md`](deploy/gcp/README.md).

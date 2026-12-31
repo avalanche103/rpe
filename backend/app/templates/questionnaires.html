@@ -1,10 +1,19 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Анкеты</h1>
+{% if saved == "name" %}<p class="ok-msg">Название анкеты сохранено.</p>{% endif %}
+{% if error == "empty_name" %}<p class="error">Название анкеты не может быть пустым.</p>{% endif %}
 {% for item in questionnaires %}
 {% set questionnaire = item.obj %}
 <section class="card">
+  {% if item.can_edit %}
+  <form method="post" action="/questionnaires/{{ questionnaire.id }}/name" class="entity-name-form">
+    <input name="name" value="{{ questionnaire.name }}" required>
+    <button class="compact" type="submit">Сохранить</button>
+  </form>
+  {% else %}
   <h2>{{ questionnaire.name }}</h2>
+  {% endif %}
   <p class="muted">
     {% if questionnaire.kind == "morning" %}Wellness{% else %}RPE{% endif %}
     {% if questionnaire.team %} · {{ questionnaire.team.name }}{% endif %}

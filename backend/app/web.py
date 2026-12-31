@@ -1,8 +1,8 @@
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
@@ -27,6 +27,7 @@ from app.services.access import (
 )
 from app.services.dashboard import athlete_card_data, coach_dashboard_rows, group_rows_by_team, team_schedule_calendar
 from app.services.questionnaires import can_delete_question, ensure_team_morning_questionnaire, serialize_questions
+from app.services.backup import create_backup, list_backups, restore_database, safe_backup_path
 from app.services.binding import create_invite, refresh_bind_status
 from app.services.usernames import normalize_username
 from app.timeutil import club_now, club_today, utcnow
@@ -224,11 +225,21 @@ def athletes_new_page(request: Request, db: Session = Depends(get_db)):
     if isinstance(user, RedirectResponse):
         return user
     teams = db.query(Team).filter(Team.id.in_(coach_team_ids(db, user) or [-1])).order_by(Team.name).all()
+    default_team_id = teams[0].id if teams else None
+    raw_team_id = request.query_params.get("team_id")
+    if raw_team_id:
+        try:
+            requested_team_id = int(raw_team_id)
+        except ValueError:
+            requested_team_id = None
+        if requested_team_id and any(team.id == requested_team_id for team in teams):
+            default_team_id = requested_team_id
     return render(
         request,
         "athlete_new.html",
         user,
         teams=teams,
+        default_team_id=default_team_id,
         error=request.query_params.get("error"),
     )
 
@@ -278,7 +289,7 @@ def athletes_bulk_create(
         db.add(athlete)
         created += 1
     db.commit()
-    return RedirectResponse(f"/athletes?created={created}", status_code=303)
+    return RedirectResponse(f"/athletes?created={created}&team_id={home_team_id}", status_code=303)
 
 
 @router.get("/athletes", response_class=HTMLResponse)
@@ -286,11 +297,36 @@ def athletes_page(request: Request, db: Session = Depends(get_db)):
     user = require_web_user(request, db)
     if isinstance(user, RedirectResponse):
         return user
+    athletes = visible_athletes(db, user)
+    teams = accessible_teams(db, user)
+    team_map = {team.id: team for team in teams}
+    for athlete in athletes:
+        if athlete.home_team_id not in team_map and athlete.home_team is not None:
+            team_map[athlete.home_team_id] = athlete.home_team
+    grouped_teams = sorted(team_map.values(), key=lambda team: team.name)
+    groups = [
+        {
+            "team": team,
+            "athletes": [athlete for athlete in athletes if athlete.home_team_id == team.id],
+        }
+        for team in grouped_teams
+    ]
+    selected_team_id = groups[0]["team"].id if groups else None
+    raw_team_id = request.query_params.get("team_id")
+    if raw_team_id:
+        try:
+            requested_team_id = int(raw_team_id)
+        except ValueError:
+            requested_team_id = None
+        if requested_team_id and any(group["team"].id == requested_team_id for group in groups):
+            selected_team_id = requested_team_id
     return render(
         request,
         "athletes.html",
         user,
-        athletes=visible_athletes(db, user),
+        athletes=athletes,
+        groups=groups,
+        selected_team_id=selected_team_id,
         bot_username=get_settings().bot_username,
         bind_labels=BIND_LABELS,
         can_create=can_write_sport(user) and bool(coach_team_ids(db, user)),
@@ -358,7 +394,7 @@ def athlete_detail(athlete_id: int, request: Request, db: Session = Depends(get_
     if athlete is None or not can_view_athlete(db, user, athlete):
         return RedirectResponse("/athletes", status_code=303)
     today = club_today(user.club.timezone)
-    teams = db.query(Team).filter(Team.id.in_(coach_team_ids(db, user) or [-1])).all()
+    teams = db.query(Team).filter(Team.id.in_(coach_team_ids(db, user) or [-1])).order_by(Team.name).all()
     if athlete.home_team and athlete.home_team not in teams:
         teams = [athlete.home_team] + teams
     card = athlete_card_data(db, athlete, today)
@@ -638,6 +674,7 @@ def session_detail(session_id: int, request: Request, db: Session = Depends(get_
         selected=selected,
         unbound_rpe=unbound_rpe,
         foster=FOSTER_LABELS,
+        session_types=SESSION_TYPES,
         start_value=session.starts_at.strftime("%Y-%m-%dT%H:%M"),
         can_start_rpe_early=(
             can_write_sport(user)
@@ -667,6 +704,30 @@ async def session_roster(session_id: int, request: Request, db: Session = Depend
     _set_roster(db, user.club_id, session, athlete_ids)
     db.commit()
     return RedirectResponse(f"/sessions/{session_id}", status_code=303)
+
+
+@router.post("/sessions/{session_id}/title")
+def session_update_title(
+    session_id: int,
+    request: Request,
+    title: str = Form(...),
+    session_type: str = Form("training"),
+    db: Session = Depends(get_db),
+):
+    user = require_web_writer(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    session = db.get(TrainingSession, session_id)
+    if session is None or not can_access_team(db, user, session.team_id):
+        return RedirectResponse("/sessions", status_code=303)
+    name = title.strip()
+    if not name:
+        return RedirectResponse(f"/sessions/{session_id}?error=title", status_code=303)
+    session.title = name
+    if session_type in SESSION_TYPES:
+        session.session_type = session_type
+    db.commit()
+    return RedirectResponse(f"/sessions/{session_id}?saved=title", status_code=303)
 
 
 @router.post("/sessions/{session_id}/start")
@@ -823,7 +884,30 @@ def questionnaires_page(request: Request, db: Session = Depends(get_db)):
         user,
         questionnaires=questionnaires,
         is_admin=user.role == ROLE_ADMIN,
+        saved=request.query_params.get("saved"),
+        error=request.query_params.get("error"),
     )
+
+
+@router.post("/questionnaires/{questionnaire_id}/name")
+def questionnaires_rename(
+    questionnaire_id: int,
+    request: Request,
+    name: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    user = require_web_user(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    questionnaire = db.get(Questionnaire, questionnaire_id)
+    if questionnaire is None or not can_edit_questionnaire(db, user, questionnaire):
+        return RedirectResponse("/questionnaires", status_code=303)
+    title = name.strip()
+    if not title:
+        return RedirectResponse("/questionnaires?error=empty_name", status_code=303)
+    questionnaire.name = title
+    db.commit()
+    return RedirectResponse("/questionnaires?saved=name", status_code=303)
 
 
 @router.post("/questionnaires/{questionnaire_id}/questions")
@@ -992,6 +1076,29 @@ async def teams_create(
         db.add(CoachTeam(user_id=coach.id, team_id=team.id))
     db.commit()
     return RedirectResponse("/teams", status_code=303)
+
+
+@router.post("/teams/{team_id}/name")
+def teams_rename(team_id: int, request: Request, name: str = Form(...), db: Session = Depends(get_db)):
+    user = require_web_staff(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    team = db.get(Team, team_id)
+    if team is None or team.club_id != user.club_id:
+        return RedirectResponse("/teams", status_code=303)
+    team_name = name.strip()
+    if not team_name:
+        return RedirectResponse("/teams?error=empty_name", status_code=303)
+    clash = (
+        db.query(Team)
+        .filter(Team.club_id == user.club_id, Team.name == team_name, Team.id != team.id)
+        .one_or_none()
+    )
+    if clash:
+        return RedirectResponse("/teams?error=name_taken", status_code=303)
+    team.name = team_name
+    db.commit()
+    return RedirectResponse("/teams?saved=name", status_code=303)
 
 
 @router.post("/teams/{team_id}/surveys")
@@ -1181,6 +1288,22 @@ def _apply_staff_role(db: Session, coach: User, role: str, team_ids: list[int], 
         db.delete(link)
 
 
+@router.post("/coaches/{coach_id}/name")
+def coaches_rename(coach_id: int, request: Request, full_name: str = Form(...), db: Session = Depends(get_db)):
+    user = require_web_staff(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    coach = db.get(User, coach_id)
+    if coach is None or coach.club_id != user.club_id:
+        return RedirectResponse("/coaches", status_code=303)
+    name = full_name.strip()
+    if not name:
+        return RedirectResponse(f"/coaches/{coach.id}?error=empty_name", status_code=303)
+    coach.full_name = name
+    db.commit()
+    return RedirectResponse(f"/coaches/{coach.id}?saved=name", status_code=303)
+
+
 @router.post("/coaches/{coach_id}/approve")
 async def coaches_approve(coach_id: int, request: Request, db: Session = Depends(get_db)):
     user = require_web_staff(request, db)
@@ -1274,3 +1397,105 @@ def coaches_update_password(
     coach.password_hash = hash_password(new_password)
     db.commit()
     return RedirectResponse(f"/coaches/{coach.id}?saved=password", status_code=303)
+
+
+def _backup_rows():
+    rows = []
+    for item in list_backups():
+        size = item.size
+        if size >= 1024 * 1024:
+            size_label = f"{size / (1024 * 1024):.1f} МБ"
+        elif size >= 1024:
+            size_label = f"{size / 1024:.0f} КБ"
+        else:
+            size_label = f"{size} Б"
+        rows.append(
+            {
+                "name": item.name,
+                "created_label": item.created_at.strftime("%d.%m.%Y %H:%M"),
+                "size_label": size_label,
+            }
+        )
+    return rows
+
+
+@router.get("/backups", response_class=HTMLResponse)
+def backups_page(request: Request, db: Session = Depends(get_db)):
+    user = require_web_admin(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    return render(
+        request,
+        "backups.html",
+        user,
+        backups=_backup_rows(),
+        saved=request.query_params.get("saved"),
+        error=request.query_params.get("error"),
+    )
+
+
+@router.post("/backups/create")
+def backups_create(request: Request, db: Session = Depends(get_db)):
+    user = require_web_admin(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    create_backup()
+    return RedirectResponse("/backups?saved=created", status_code=303)
+
+
+@router.get("/backups/{name}/download")
+def backups_download(name: str, request: Request, db: Session = Depends(get_db)):
+    user = require_web_admin(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    try:
+        path = safe_backup_path(name)
+    except ValueError:
+        return RedirectResponse("/backups?error=missing", status_code=303)
+    if not path.is_file():
+        return RedirectResponse("/backups?error=missing", status_code=303)
+    return FileResponse(path, filename=path.name, media_type="application/octet-stream")
+
+
+def _restore_from_path(db: Session, source: Path) -> RedirectResponse:
+    db.close()
+    try:
+        restore_database(source)
+    except (ValueError, FileNotFoundError):
+        return RedirectResponse("/backups?error=invalid", status_code=303)
+    except Exception:
+        return RedirectResponse("/backups?error=restore", status_code=303)
+    return RedirectResponse("/backups?saved=restored", status_code=303)
+
+
+@router.post("/backups/{name}/restore")
+def backups_restore(name: str, request: Request, db: Session = Depends(get_db)):
+    user = require_web_admin(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    try:
+        path = safe_backup_path(name)
+    except ValueError:
+        return RedirectResponse("/backups?error=missing", status_code=303)
+    if not path.is_file():
+        return RedirectResponse("/backups?error=missing", status_code=303)
+    return _restore_from_path(db, path)
+
+
+@router.post("/backups/upload")
+async def backups_upload(request: Request, db: Session = Depends(get_db), file: UploadFile = File(...)):
+    user = require_web_admin(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    from app.services.backup import backup_dir, is_sqlite_file
+
+    suffix = Path(file.filename or "upload.db").name
+    if not suffix.endswith(".db"):
+        return RedirectResponse("/backups?error=invalid", status_code=303)
+    target = backup_dir() / f"rpe-upload-{datetime.now().strftime('%Y%m%d-%H%M%S')}.db"
+    content = await file.read()
+    target.write_bytes(content)
+    if not is_sqlite_file(target):
+        target.unlink(missing_ok=True)
+        return RedirectResponse("/backups?error=invalid", status_code=303)
+    return _restore_from_path(db, target)

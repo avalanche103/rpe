@@ -67,8 +67,11 @@ cat >/etc/cron.d/rpe-cert-renew <<'EOF'
 0 3,15 * * * root /opt/certbot/bin/certbot renew --quiet --deploy-hook "cd /opt/rpe && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile"
 EOF
 
+if [[ -f "$APP_DIR/deploy/gcp/backup.sh" ]]; then
+  chmod 755 "$APP_DIR/deploy/gcp/backup.sh"
+fi
 cat >/etc/cron.d/rpe-backup <<'EOF'
-15 2 * * * root mkdir -p /var/lib/rpe/backups && sqlite3 /var/lib/rpe/rpe.db ".backup /var/lib/rpe/backups/rpe-\$(date +\%F).db"
+15 2 * * * root /opt/rpe/deploy/gcp/backup.sh
 EOF
 
 echo "RPE startup finished. Panel IP: ${PUBLIC_IP}"

@@ -14,7 +14,7 @@
       </div>
       <div>
         <label>Тип</label>
-        <select name="session_type" id="session-type">{% for key, label in session_types.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+        <select name="session_type" id="session-type">{% for key, label in session_types.items() %}<option value="{{ key }}" {% if key == "training" %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
       </div>
       <div>
         <label>Название</label>

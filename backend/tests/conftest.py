@@ -11,6 +11,8 @@ sys.path.insert(0, str(ROOT))
 fd, db_path = tempfile.mkstemp(suffix=".db")
 os.close(fd)
 os.environ["DATABASE_URL"] = "sqlite:///" + Path(db_path).as_posix()
+os.environ["BACKUP_DIR"] = tempfile.mkdtemp(prefix="rpe-backups-")
+os.environ["BACKUP_KEEP_DAYS"] = "14"
 os.environ["SECRET_KEY"] = "test-secret-key-with-32-bytes-min"
 os.environ["BOT_INTERNAL_TOKEN"] = "test-bot-token"
 os.environ["BOT_TOKEN"] = ""

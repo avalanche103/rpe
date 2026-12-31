@@ -31,8 +31,20 @@ sudo /opt/certbot/bin/certbot certonly --preferred-profile shortlived --webroot 
 
 ## Бэкап
 
-На VM: `/var/lib/rpe/backups/`. Копию забирайте на ПК:
+На VM копии лежат в `/var/lib/rpe/backups/`, хранятся 14 дней. Приложение делает копию в 02:15, cron подстраховывает в 02:15 тем же скриптом `deploy/gcp/backup.sh`.
 
-```bash
-gcloud compute scp --zone=us-central1-a rpe-club:/var/lib/rpe/rpe.db ./rpe-backup.db
+На ПК прод-копии забираются в `data/backups/prod/` ежедневно в 11:00:
+
+```powershell
+powershell -File scripts/pull-prod-backups.ps1
+powershell -File scripts/install-backup-task.ps1
+```
+
+Локально и на проде админ может скачать и восстановить базу на странице `/backups`. CLI:
+
+```powershell
+$env:PYTHONPATH = "backend;."
+.\.venv\Scripts\python.exe -m app.backup create
+.\.venv\Scripts\python.exe -m app.backup list
+.\.venv\Scripts\python.exe -m app.backup restore rpe-YYYYMMDD-HHMMSS.db
 ```

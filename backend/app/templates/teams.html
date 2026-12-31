@@ -2,7 +2,10 @@
 {% block content %}
 <h1>Команды</h1>
 {% if saved == "coaches" %}<p class="ok-msg">Тренеры команды сохранены.</p>{% endif %}
-{% if saved and saved != "coaches" %}<p class="ok-msg">Анкеты команды сохранены.</p>{% endif %}
+{% if saved == "name" %}<p class="ok-msg">Название команды сохранено.</p>{% endif %}
+{% if saved and saved not in ["coaches", "name"] %}<p class="ok-msg">Анкеты команды сохранены.</p>{% endif %}
+{% if error == "empty_name" %}<p class="error">Название команды не может быть пустым.</p>{% endif %}
+{% if error == "name_taken" %}<p class="error">Команда с таким названием уже есть.</p>{% endif %}
 <div class="actions home-actions">
   <a class="btn" href="/teams/new">Создать команду</a>
 </div>
@@ -12,7 +15,12 @@
       <tr><th>Команда</th><th>Тренеры</th><th>Игроки</th><th>Анкеты</th></tr>
       {% for row in rows %}
       <tr>
-        <td>{{ row.team.name }}</td>
+        <td>
+          <form method="post" action="/teams/{{ row.team.id }}/name" class="entity-name-form">
+            <input name="name" value="{{ row.team.name }}" required>
+            <button class="compact" type="submit">Сохранить</button>
+          </form>
+        </td>
         <td>
           <form method="post" action="/teams/{{ row.team.id }}/coaches" class="team-coaches">
             {% if coaches %}
@@ -48,7 +56,10 @@
   <div class="mobile-cards mobile-only">
     {% for row in rows %}
     <article class="mobile-card">
-      <strong>{{ row.team.name }}</strong>
+      <form method="post" action="/teams/{{ row.team.id }}/name" class="entity-name-form">
+        <input name="name" value="{{ row.team.name }}" required>
+        <button class="compact" type="submit">Сохранить</button>
+      </form>
       <div class="muted">{{ row.players }} игроков</div>
       <form method="post" action="/teams/{{ row.team.id }}/coaches" class="team-coaches">
         {% if coaches %}

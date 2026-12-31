@@ -16,7 +16,7 @@
     <label>Роль</label>
     <select name="role">
       {% for role in assignable_roles %}
-      <option value="{{ role }}">{{ role_labels.get(role, role) }}</option>
+      <option value="{{ role }}" {% if role == "coach" %}selected{% endif %}>{{ role_labels.get(role, role) }}</option>
       {% endfor %}
     </select>
     {% endif %}

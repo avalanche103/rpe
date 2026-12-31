@@ -1,12 +1,36 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>{{ session.title }}</h1>
+{% if can_write %}
+<section class="card">
+  <h2>Название и тип</h2>
+  <form method="post" action="/sessions/{{ session.id }}/title">
+    <div class="grid">
+      <div>
+        <label>Название</label>
+        <input name="title" value="{{ session.title }}" required>
+      </div>
+      <div>
+        <label>Тип</label>
+        <select name="session_type">
+          {% for key, label in session_types.items() %}
+          <option value="{{ key }}" {% if key == session.session_type %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <p><button type="submit">Сохранить название</button></p>
+  </form>
+</section>
+{% endif %}
 {% if can_start_rpe_early %}
 <form method="post" action="/sessions/{{ session.id }}/request-rpe">
   <button type="submit">Запустить опрос раньше</button>
 </form>
 {% endif %}
+{% if saved == "title" %}<p class="ok-msg">Название занятия сохранено.</p>{% endif %}
 {% if saved == "start" %}<p class="ok-msg">Начало тренировки сохранено.</p>{% endif %}
+{% if error == "title" %}<p class="error">Название не может быть пустым.</p>{% endif %}
 {% if saved == "duration" %}<p class="ok-msg">Фактическая длительность сохранена. Оценки RPE не менялись.</p>{% endif %}
 {% if saved == "rpe" %}{% if unbound_rpe %}<p class="error">Опрос запущен, но Telegram игрока ещё не привязан. Откройте бота и нажмите Start.</p>{% else %}<p class="ok-msg">Опрос RPE запущен.</p>{% endif %}{% endif %}
 {% if error == "minutes" %}<p class="error">Минуты должны быть от 1 до 300.</p>{% endif %}

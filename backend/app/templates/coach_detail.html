@@ -22,10 +22,20 @@
 {% if saved == "teams" %}<p class="ok-msg">Команды сохранены.</p>{% endif %}
 {% if saved == "role" %}<p class="ok-msg">Роль сохранена.</p>{% endif %}
 {% if saved == "password" %}<p class="ok-msg">Пароль обновлён.</p>{% endif %}
+{% if saved == "name" %}<p class="ok-msg">ФИО сохранено.</p>{% endif %}
 {% if error == "password" %}<p class="error">Введите новый пароль.</p>{% endif %}
+{% if error == "empty_name" %}<p class="error">ФИО не может быть пустым.</p>{% endif %}
 {% if error == "role" %}<p class="error">Эту роль назначить нельзя.</p>{% endif %}
 {% if error == "last_admin" %}<p class="error">Нельзя снять роль с последнего админа.</p>{% endif %}
 {% if error == "delete" %}<p class="error">Этого сотрудника удалить нельзя.</p>{% endif %}
+
+<section class="card">
+  <h2>ФИО</h2>
+  <form method="post" action="/coaches/{{ coach.id }}/name" class="entity-name-form">
+    <input name="full_name" value="{{ coach.full_name }}" required>
+    <button class="compact" type="submit">Сохранить</button>
+  </form>
+</section>
 
 {% if not coach.is_active %}
 <section class="card">

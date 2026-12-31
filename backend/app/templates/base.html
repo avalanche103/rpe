@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Roboto+Condensed:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/app.css?v=lists3">
 </head>
 <body>
   {% if user %}
@@ -26,6 +26,9 @@
       {% if can_manage_staff %}
       <a href="/teams">Команды</a>
       <a href="/coaches">Тренеры</a>
+      {% endif %}
+      {% if is_admin %}
+      <a href="/backups">Бэкапы</a>
       {% endif %}
     </nav>
     <form method="post" action="/logout">

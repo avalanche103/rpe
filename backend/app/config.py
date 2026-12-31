@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     secret_key: str = "dev-secret-change-me"
     bot_internal_token: str = "dev-bot-internal-token"
     database_url: str = f"sqlite:///{(ROOT_DIR / 'data' / 'rpe.db').as_posix()}"
+    backup_dir: str = ""
+    backup_keep_days: int = 14
     public_base_url: str = "http://127.0.0.1:8000"
     bot_token: str = ""
     bot_username: str = ""

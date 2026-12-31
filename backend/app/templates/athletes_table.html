@@ -1,0 +1,37 @@
+<div class="table-scroll desktop-only">
+  <table class="athletes-table list-table">
+    <tr><th>Игрок</th><th>Telegram</th><th>Статус</th><th></th></tr>
+    {% for athlete in (group.athletes if group else []) %}
+    <tr>
+      <td><a href="/athletes/{{ athlete.id }}">{{ athlete.full_name }}</a></td>
+      <td>{{ athlete.telegram_username or "нет логина" }}</td>
+      <td>{{ bind_labels.get(athlete.bind_status, athlete.bind_status) }}</td>
+      <td>
+        {% if can_write and athlete.bind_status != "bound" %}
+        <form method="post" action="/athletes/{{ athlete.id }}/invite">
+          <button class="secondary compact" type="submit">Приглашение</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" class="muted">Игроков пока нет.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+<div class="mobile-cards mobile-only">
+  {% for athlete in (group.athletes if group else []) %}
+  <article class="mobile-card">
+    <a href="/athletes/{{ athlete.id }}"><strong>{{ athlete.full_name }}</strong></a>
+    <div class="muted">{{ athlete.telegram_username or "нет логина" }}</div>
+    <div>{{ bind_labels.get(athlete.bind_status, athlete.bind_status) }}</div>
+    {% if can_write and athlete.bind_status != "bound" %}
+    <form method="post" action="/athletes/{{ athlete.id }}/invite">
+      <button class="secondary compact" type="submit">Приглашение</button>
+    </form>
+    {% endif %}
+  </article>
+  {% else %}
+  <p class="muted">Игроков пока нет.</p>
+  {% endfor %}
+</div>

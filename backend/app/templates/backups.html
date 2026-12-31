@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Бэкапы</h1>
+{% if saved == "created" %}<p class="ok-msg">Копия базы создана.</p>{% endif %}
+{% if saved == "restored" %}<p class="ok-msg">База восстановлена. Страховочная копия сохранена.</p>{% endif %}
+{% if error == "invalid" %}<p class="error">Нужен файл базы SQLite.</p>{% endif %}
+{% if error == "missing" %}<p class="error">Копия не найдена.</p>{% endif %}
+{% if error == "restore" %}<p class="error">Не удалось восстановить базу.</p>{% endif %}
+
+<div class="actions home-actions">
+  <form method="post" action="/backups/create">
+    <button type="submit">Сделать копию сейчас</button>
+  </form>
+</div>
+
+<section class="card">
+  <div class="table-scroll desktop-only">
+    <table>
+      <tr><th>Файл</th><th>Создан</th><th>Размер</th><th></th></tr>
+      {% for item in backups %}
+      <tr>
+        <td>{{ item.name }}</td>
+        <td>{{ item.created_label }}</td>
+        <td>{{ item.size_label }}</td>
+        <td>
+          <a class="btn compact" href="/backups/{{ item.name }}/download">Скачать</a>
+          <form method="post" action="/backups/{{ item.name }}/restore" onsubmit="return confirm('Восстановить базу из этой копии? Текущие данные будут заменены.');" style="display:inline">
+            <button class="secondary compact" type="submit">Восстановить</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">Копий пока нет.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  <div class="mobile-cards mobile-only">
+    {% for item in backups %}
+    <article class="mobile-card">
+      <strong>{{ item.name }}</strong>
+      <div class="muted">{{ item.created_label }} · {{ item.size_label }}</div>
+      <a class="btn compact" href="/backups/{{ item.name }}/download">Скачать</a>
+      <form method="post" action="/backups/{{ item.name }}/restore" onsubmit="return confirm('Восстановить базу из этой копии? Текущие данные будут заменены.');">
+        <button class="secondary compact" type="submit">Восстановить</button>
+      </form>
+    </article>
+    {% else %}
+    <p class="muted">Копий пока нет.</p>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card">
+  <h2>Загрузить копию</h2>
+  <form method="post" action="/backups/upload" enctype="multipart/form-data">
+    <input type="file" name="file" accept=".db,application/octet-stream" required>
+    <p><button type="submit">Загрузить и восстановить</button></p>
+  </form>
+</section>
+{% endblock %}

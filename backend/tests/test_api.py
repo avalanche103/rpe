@@ -325,7 +325,7 @@ def test_home_has_create_player_and_training(client: TestClient):
     assert home.status_code == 200
     assert "Создать игрока" in home.text
     assert "Создать тренировку" in home.text
-    assert 'href="/athletes/new"' in home.text
+    assert 'href="/athletes/new?team_id=' in home.text
     assert 'href="/sessions/new' in home.text
     assert "Таблица игроков" in home.text
     assert "Календарь" in home.text
@@ -528,7 +528,7 @@ def test_admin_home_has_create_coach_and_team(client: TestClient):
         follow_redirects=False,
     )
     assert bulk.status_code == 303
-    assert bulk.headers["location"] == "/athletes?created=2"
+    assert bulk.headers["location"] == f"/athletes?created=2&team_id={arsenal['id']}"
     athletes_page = client.get("/athletes")
     assert athletes_page.status_code == 200
     assert "Игрок Один" in athletes_page.text
@@ -1625,3 +1625,171 @@ def test_director_cannot_assign_admin_role(client: TestClient, admin_token: str)
         assert pending.role == "coach"
     finally:
         db.close()
+
+
+def test_admin_backup_create_download_and_restore(client: TestClient):
+    from app.db import SessionLocal
+    from app.models import Team
+    from app.services.backup import backup_dir, list_backups
+
+    login = client.post("/login", data={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}, follow_redirects=False)
+    assert login.status_code == 303
+    home = client.get("/")
+    assert 'href="/backups"' in home.text
+
+    created = client.post("/backups/create", follow_redirects=False)
+    assert created.status_code == 303
+    assert created.headers["location"] == "/backups?saved=created"
+    page = client.get("/backups")
+    assert page.status_code == 200
+    backups = list_backups()
+    assert backups
+    name = backups[0].name
+    assert name in page.text
+
+    download = client.get(f"/backups/{name}/download")
+    assert download.status_code == 200
+    assert download.content.startswith(b"SQLite format 3")
+
+    db = SessionLocal()
+    try:
+        db.add(Team(club_id=1, name="БэкапТест"))
+        db.commit()
+        assert db.query(Team).filter(Team.name == "БэкапТест").one_or_none() is not None
+    finally:
+        db.close()
+
+    restored = client.post(f"/backups/{name}/restore", follow_redirects=False)
+    assert restored.status_code == 303
+    assert restored.headers["location"] == "/backups?saved=restored"
+
+    db = SessionLocal()
+    try:
+        assert db.query(Team).filter(Team.name == "БэкапТест").one_or_none() is None
+    finally:
+        db.close()
+    assert any(item.name.startswith("rpe-before-restore-") for item in list_backups())
+    assert backup_dir().exists()
+
+
+def test_backup_page_is_admin_only(client: TestClient, coach_token: str):
+    client.post("/logout", follow_redirects=False)
+    coach_login = client.post("/login", data={"email": COACH_EMAIL, "password": COACH_PASSWORD}, follow_redirects=False)
+    assert coach_login.status_code == 303
+    home = client.get("/")
+    assert 'href="/backups"' not in home.text
+    page = client.get("/backups", follow_redirects=False)
+    assert page.status_code == 303
+    denied = client.post("/backups/create", follow_redirects=False)
+    assert denied.status_code == 303
+
+
+def test_backup_prune_keeps_recent_and_newest(client: TestClient):
+    import os
+    import time
+    from datetime import datetime, timedelta
+
+    from app.services.backup import backup_dir, create_backup, prune_backups
+
+    newest = create_backup()
+    old = backup_dir() / "rpe-old-keepcheck.db"
+    old.write_bytes(newest.read_bytes())
+    old_stamp = (datetime.now() - timedelta(days=20)).timestamp()
+    os.utime(old, (old_stamp, old_stamp))
+    prune_backups(keep_days=14)
+    assert newest.exists()
+    assert not old.exists()
+    time.sleep(0)
+
+
+def test_sessions_list_uses_compact_layout(client: TestClient):
+    login = client.post("/login", data={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}, follow_redirects=False)
+    assert login.status_code == 303
+    page = client.get("/sessions")
+    assert page.status_code == 200
+    assert 'class="sessions-table list-table"' in page.text
+    assert "button class=\"secondary compact\"" in page.text or "Занятий пока нет." in page.text
+
+
+def test_athletes_page_groups_by_team_tabs(client: TestClient):
+    login = client.post("/login", data={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}, follow_redirects=False)
+    assert login.status_code == 303
+    page = client.get("/athletes")
+    assert page.status_code == 200
+    assert 'class="home-tabs entity-tabs"' in page.text
+    assert "Основа" in page.text
+    assert "Дубль" in page.text
+    assert 'id="tab-team-' in page.text
+    token = client.post("/api/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}).json()["token"]
+    teams = {item["name"]: item["id"] for item in client.get("/api/teams", headers=auth(token)).json()}
+    create = client.get(f"/athletes/new?team_id={teams['Дубль']}")
+    assert create.status_code == 200
+    assert f'value="{teams["Дубль"]}" selected' in create.text or f'value="{teams["Дубль"]}"  selected' in create.text
+
+
+def test_entities_can_be_renamed(client: TestClient, admin_token: str):
+    login = client.post("/login", data={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}, follow_redirects=False)
+    assert login.status_code == 303
+    teams = {item["name"]: item["id"] for item in client.get("/api/teams", headers=auth(admin_token)).json()}
+    team_id = teams["Лицензия"]
+    renamed = client.post(f"/teams/{team_id}/name", data={"name": "Лицензия-2"}, follow_redirects=False)
+    assert renamed.status_code == 303
+    assert renamed.headers["location"] == "/teams?saved=name"
+    teams_page = client.get("/teams")
+    assert "Лицензия-2" in teams_page.text
+    restored = client.post(f"/teams/{team_id}/name", data={"name": "Лицензия"}, follow_redirects=False)
+    assert restored.status_code == 303
+
+    created = client.post(
+        "/api/sessions",
+        json={
+            "team_id": teams["Основа"],
+            "title": "Старое имя",
+            "session_type": "training",
+            "starts_at": "2026-12-29T16:00:00",
+            "duration_min": 80,
+            "athlete_ids": [],
+        },
+        headers=auth(admin_token),
+    ).json()
+    title_saved = client.post(
+        f"/sessions/{created['id']}/title",
+        data={"title": "Новое имя", "session_type": "match"},
+        follow_redirects=False,
+    )
+    assert title_saved.status_code == 303
+    detail = client.get(f"/api/sessions/{created['id']}", headers=auth(admin_token)).json()
+    assert detail["title"] == "Новое имя"
+    assert detail["session_type"] == "match"
+    session_page = client.get(f"/sessions/{created['id']}")
+    assert "Новое имя" in session_page.text
+    assert 'select name="session_type"' in session_page.text
+    assert 'value="match" selected' in session_page.text or 'value="match"  selected' in session_page.text
+
+    coaches_page = client.get("/coaches")
+    assert coaches_page.status_code == 200
+    assert "Тренер основы" in coaches_page.text
+    from app.db import SessionLocal
+    from app.models import User
+
+    db = SessionLocal()
+    try:
+        coach = db.query(User).filter(User.email == COACH_EMAIL).one()
+        coach_id = coach.id
+        original = coach.full_name
+    finally:
+        db.close()
+    name_saved = client.post(
+        f"/coaches/{coach_id}/name",
+        data={"full_name": "Тренер основы 2"},
+        follow_redirects=False,
+    )
+    assert name_saved.status_code == 303
+    card = client.get(f"/coaches/{coach_id}")
+    assert "Тренер основы 2" in card.text
+    client.post(f"/coaches/{coach_id}/name", data={"full_name": original}, follow_redirects=False)
+
+    questionnaires = client.get("/questionnaires")
+    assert questionnaires.status_code == 200
+    assert 'action="/questionnaires/' in questionnaires.text
+    assert "/name" in questionnaires.text

@@ -54,21 +54,22 @@ header.app {
 .brand-text { display: flex; align-items: center; line-height: 1; }
 .brand-text strong {
   font-family: Oswald, "Arial Narrow", sans-serif;
-  font-size: 22px;
-  letter-spacing: 0.06em;
+  font-size: 20px;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
 }
-header.app nav { display: flex; flex-wrap: wrap; gap: 2px; }
+header.app nav { display: flex; flex-wrap: nowrap; gap: 0; }
 header.app nav a {
   color: var(--ink);
   text-decoration: none;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   font-family: Oswald, "Arial Narrow", sans-serif;
-  font-size: 15px;
-  padding: 8px 8px;
+  font-size: 14px;
+  padding: 8px 6px;
   border-bottom: 2px solid transparent;
+  white-space: nowrap;
 }
 header.app nav a:hover { color: var(--accent); border-bottom-color: var(--accent); }
 header.app form {
@@ -122,6 +123,7 @@ h2 { font-size: 22px; }
 }
 .home-tab-list {
   display: flex;
+  flex-wrap: wrap;
   gap: 0;
   margin-bottom: 0;
 }
@@ -280,10 +282,34 @@ button.compact, .btn.compact {
   line-height: 1.2;
   min-height: 0;
 }
-.athletes-table td { vertical-align: middle; }
-.athletes-table td:last-child { text-align: right; width: 1%; white-space: nowrap; }
+.list-table td,
+.athletes-table td,
+.sessions-table td,
+.coaches-table td { vertical-align: middle; }
+.list-table td:last-child:not([colspan]),
+.athletes-table td:last-child:not([colspan]),
+.sessions-table td:last-child:not([colspan]) { text-align: right; width: 1%; white-space: nowrap; }
+.list-table form,
+.sessions-table form { margin: 0; }
+.grid select,
+.card select { width: 100%; }
+.inline-form select {
+  width: auto;
+  min-width: 180px;
+  flex: 0 1 auto;
+}
+.entity-name-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.entity-name-form input { flex: 1 1 180px; min-width: 140px; }
+.entity-name-form .compact { flex: 0 0 auto; }
 .btn.secondary:hover, button.secondary:hover { background: #e4ddd3; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+.grid .dt-picker { width: 100%; }
 .flag { color: var(--warn); font-weight: 600; }
 .summary-line {
   display: flex;
@@ -382,10 +408,12 @@ label { display: block; margin: 10px 0 4px; color: var(--accent-2); text-transfo
 .checks label { text-transform: none; letter-spacing: 0; color: var(--ink); font-size: 15px; }
 .team-surveys { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .team-surveys .inline-check { margin: 0; }
-.team-coaches { display: grid; gap: 8px; }
+.team-coaches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .team-coaches .checks { grid-template-columns: 1fr; }
-.team-coaches .compact { justify-self: start; }
+.team-coaches .compact { flex: 0 0 auto; }
 .teams-table td { vertical-align: middle; }
+.teams-table .entity-name-form { flex-wrap: nowrap; }
+.teams-table td:nth-child(2) { white-space: nowrap; }
 .teams-table th:last-child,
 .teams-table td:last-child { width: 1%; white-space: nowrap; text-align: right; }
 .teams-table .team-surveys { flex-wrap: nowrap; justify-content: flex-end; }
@@ -715,6 +743,10 @@ code {
   .home-toolbar { flex-wrap: wrap; }
   .home-team-form { width: 100%; }
   .home-team-form select { width: 100%; }
+  .home-tab-list label { padding: 8px 12px; font-size: 14px; }
+  .inline-form select { width: 100%; min-width: 0; }
+  .entity-name-form { width: 100%; }
+  .entity-name-form input { width: 100%; flex-basis: 100%; }
   .home-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
